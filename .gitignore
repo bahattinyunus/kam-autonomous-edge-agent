@@ -53,6 +53,10 @@ data/kam_sessions.json
 data/kam_schedules.json
 data/kam_workflows.json
 data/kam_audit_log.json
+data/kam_rag_index.json
+data/kam_checkpoints.json
+data/kam_missions.json
+data/checkpoints/
 data/uploads/
 *.jsonl
 

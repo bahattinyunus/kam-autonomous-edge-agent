@@ -14,10 +14,10 @@
 
 <p align="center">
   <a href="https://huggingface.co/bahattinyunus"><img src="https://img.shields.io/badge/Hugging_Face-8_Sovereign_Models-FFD21E?style=flat-square&logo=huggingface&logoColor=black" alt="Hugging Face Fleet" /></a>
-  <img src="https://img.shields.io/badge/Release-v4.0_Sovereign_OS-0EA5E9?style=flat-square" alt="Release v4.0" />
+  <img src="https://img.shields.io/badge/Release-v4.1_Sovereign_OS-0EA5E9?style=flat-square" alt="Release v4.1" />
   <img src="https://img.shields.io/badge/Runtime-Air--Gapped_%7C_100%25_Local-0B0F19?style=flat-square" alt="Air-Gapped" />
   <img src="https://img.shields.io/badge/Core-C%2B%2B20_JIT_%C2%B7_eBPF_%3C12%CE%BCs-38BDF8?style=flat-square" alt="C++20 JIT and eBPF" />
-  <img src="https://img.shields.io/badge/Tests-87%2F87_Passing-10B981?style=flat-square" alt="Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-96%2F96_Passing-10B981?style=flat-square" alt="Tests Passing" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-334155?style=flat-square" alt="Apache 2.0" /></a>
 </p>
 
@@ -43,7 +43,7 @@
 
 ## 1. Vizyon ve Felsefi Mimari
 
-**KAM (v4.0 Sovereign OS)**; harici bulut sunucularına, ücretli API'lere veya yer kontrol istasyonlarına tek bir bayt göndermeden çalışan, **yerel çok-modelli bilişsel zihni**, **tam yetkili otonom bilgisayar ajanını**, **Karl Friston Aktif Çıkarım ($F \to 0$) matematiğini** ve **bellek-içi C++20 JIT öz-onarımını** tek bir deterministik çekirdekte birleştiren egemen yapay zekâ işletim motorudur.
+**KAM (v4.1 Sovereign OS)**; harici bulut sunucularına, ücretli API'lere veya yer kontrol istasyonlarına tek bir bayt göndermeden çalışan, **yerel çok-modelli bilişsel zihni**, **tam yetkili otonom bilgisayar ajanını**, **Karl Friston Aktif Çıkarım ($F \to 0$) matematiğini** ve **bellek-içi C++20 JIT öz-onarımını** tek bir deterministik çekirdekte birleştiren egemen yapay zekâ işletim motorudur.
 
 Kadim Türk hikmet geleneğindeki kavramlar KAM'da süsleyici birer metafor değil, doğrudan **modern sibernetik ve sistem mühendisliğinin somut mimari karşılıklarıdır**:
 
@@ -139,7 +139,10 @@ Büyük dil modellerinin sığmadığı mikro-İHA'lar ve mikrosaniyelik refleks
 | :--- | :--- |
 | `python/kam/real_llm.py` | `UniversalLLMClient`: 6 adımlı ReAct/CodeAct döngüsü, sonsuz-döngü koruması, Multimodal Base64 görsel enjeksiyonu, 4 Persona, otomatik epizodik bellek yakalama (`"hatırla:"`) ve akış hızı telemetrisi |
 | `python/kam/autonomous_agent.py` | `KamAutonomousAgent`: Win32 `SHGetFolderPathW` gerçek OneDrive/Masaüstü çözümleme, 40+ araç (`run_shell_command`, `execute_python_code`, `smart_workspace_search`, `clipboard_manager`, `system_notification`, `schedule_task`, `capture_and_describe_screen` vb.), araç takma-ad normalizasyonu ve `HostSafetyShield` |
-| `python/kam/plugin_manager.py` & `plugins/` | `KamPluginManager`: `plugins/*.py` eklentilerini symlink/hata izolasyonuyla canlı yükleme (`Ctrl+R` veya `/api/plugins/reload`) |
+| `python/kam/plugin_manager.py` & `plugins/` | `KamPluginManager`: `plugins/*.py` eklentilerini (`system_pulse`, `git_sentinel`, `env_guard`) symlink/hata izolasyonuyla canlı yükleme ve çalıştırma |
+| `python/kam/rag_indexer.py` | `KamWorkspaceRAG`: Çalışma alanı kod/belgeleri için SHA-256 artımlı, Okapi BM25 + 3-gram hibrit semantik RAG indeksleyici (`data/kam_rag_index.json`) |
+| `python/kam/checkpoint_vault.py` | `KamCheckpointVault`: `write_file`/`edit_file` öncesi otomatik SHA-256 tekilleştirilmiş dosya anlık görüntüsü, unified diff ve atomik geri yükleme (rollback) kasası |
+| `python/kam/mission_planner.py` | `KamMissionPlanner`: Yüksek seviyeli hedefleri EFE azaltım tahminli çok adımlı görev fazlarına (Mission Phases) ayıran otonom planlayıcı & icracı |
 | `python/kam/scheduler_engine.py` | `KamSchedulerEngine`: `RLock` + atomik JSON (`data/kam_schedules.json`) ile tek seferlik ve periyodik arka plan görevleri |
 | `python/kam/workflow_engine.py` & `audit_engine.py` | Çok adımlı DAG iş akışı motoru ve denetim kaydı / `doctor` sistem sağlık tanılama motoru |
 | `python/kam/cognitive_council.py` & `knowledge_engine.py` | 5-modelli uzman yönlendirici (Vision & 14B donanım önericisi) ve çalışma zamanı öğrenmeli (`add_runtime_fact`) BM25/TF-IDF bilgi motoru |
@@ -251,7 +254,10 @@ Hem Web arayüzündeki **Sistem** çekmecesinden hem de PyQt6 Masaüstü kokpiti
 | `POST` | `/api/upload` | Güvenli metin (2 MB) & magic-byte doğrulamalı Base64 görsel (5 MB) yükleme |
 | `GET/POST/DEL` | `/api/memories` | Uzun süreli epizodik hafıza CRUD (`data/kam_episodic_memory.json`) |
 | `GET/POST/DEL` | `/api/schedules` | Arka plan zamanlayıcı & hatırlatıcı görevleri (`data/kam_schedules.json`) |
-| `GET/POST` | `/api/plugins` · `/reload` | Sıcak-yüklemeli `plugins/*.py` listeleme ve canlı yeniden yükleme |
+| `GET/POST` | `/api/plugins` · `/reload` · `/run` | Sıcak-yüklemeli `plugins/*.py` listeleme, canlı yeniden yükleme ve anlık çalıştırma |
+| `GET/POST/DEL` | `/api/rag/status` · `/index` · `/search` | Çalışma alanı SHA-256 artımlı BM25+Trigram RAG indeksleme ve semantik arama |
+| `GET/POST/DEL` | `/api/checkpoints` · `/<id>/diff` · `/restore` | Atomik dosya anlık görüntü (snapshot) alma, unified diff ve tek tıkla geri yükleme |
+| `GET/POST` | `/api/missions` · `/plan` · `/execute` | Otonom çok adımlı görev ayrıştırma, dry-run planlama ve canlı icra |
 | `GET/POST` | `/api/personas` | 4 dinamik Persona profili (`sovereign`, `engineer`, `secops`, `minimal`) |
 | `GET/POST` | `/api/workflows` | Otonom sistem iş akışı makroları (`system_health_audit`, `repo_code_audit`, `network_security_scan`) |
 | `GET` | `/api/telemetry` · `/api/doctor` | Gerçek CPU/RAM/GPU + Aktif Çıkarım telemetrisi ve sistem sağlık raporu |
@@ -281,7 +287,7 @@ python web_ui.py
 # 2. Yerel PyQt6 Masaüstü Uygulaması
 python desktop_ui.py
 
-# 3. CLI & Tam Test Doğrulaması (87/87 OK)
+# 3. CLI & Tam Test Doğrulaması (96/96 OK)
 python cli.py --help
 python -m unittest discover -s tests -v
 ```

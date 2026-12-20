@@ -989,6 +989,8 @@ function switchDrawerTab(tabId, btnEl) {
     loadWorkflows();
     loadAuditLog();
     loadPlugins();
+    loadRagStatus();
+    loadCheckpoints();
   }
 }
 
@@ -1849,7 +1851,19 @@ const COMMAND_PALETTE_ITEMS = [
     switchDrawerTab("memory", memTabBtn || null);
   } },
   { title: "Sesli Komut Girişi (Türkçe)", desc: "Web Speech API ile mikrofon dinlemeyi aç/kapat", badge: "Ses", action: () => toggleVoiceInput() },
-  { title: "Eklentileri Yenile (Hot-Reload)", desc: "plugins/ klasöründeki KAM v4.0 eklentilerini anında yeniden yükle", badge: "Eklenti", action: () => reloadPlugins() },
+  { title: "Eklentileri Yenile (Hot-Reload)", desc: "plugins/ klasöründeki KAM v4.1 eklentilerini anında yeniden yükle", badge: "Eklenti", action: () => reloadPlugins() },
+  { title: "RAG Çalışma Alanı İndeksle", desc: "Proje kodlarını ve belgeleri BM25+Trigram semantik indeksine ekle", badge: "RAG v4.1", action: () => indexWorkspaceRag() },
+  { title: "Geri Alma Kasası (Checkpoints)", desc: "Atomik dosya anlık görüntülerini ve geri yükleme kayıtlarını incele", badge: "Kasa v4.1", action: () => {
+    const drawer = document.getElementById("hud-drawer");
+    const backdrop = document.getElementById("hud-backdrop");
+    if (drawer && !drawer.classList.contains("active")) {
+      drawer.classList.add("active");
+      if (backdrop) backdrop.classList.add("active");
+    }
+    const memTabBtn = document.querySelectorAll(".drawer-tab")[3];
+    switchDrawerTab("memory", memTabBtn || null);
+    loadCheckpoints();
+  } },
   { title: "Persona: Başbuğ Komuta (sovereign)", desc: "Egemen stratejik komuta ve çok-alanlı otonom persona", badge: "Persona", action: () => switchPersona("sovereign") },
   { title: "Persona: Başmühendis (engineer)", desc: "C++20, Python, sistem mimarisi ve derin kodlama odaklı persona", badge: "Persona", action: () => switchPersona("engineer") },
   { title: "Persona: Siber Güvenlik (secops)", desc: "Güvenlik denetimi, ağ analizi ve savunma odaklı persona", badge: "Persona", action: () => switchPersona("secops") },
@@ -3363,8 +3377,21 @@ function renderPluginsList(plugins) {
     badgeEl.className = "plugin-badge";
     badgeEl.textContent = pl.status || "AKTİF";
 
+    const runBtn = document.createElement("button");
+    runBtn.type = "button";
+    runBtn.className = "mini-copy-btn";
+    runBtn.textContent = "Çalıştır";
+    runBtn.onclick = () => runPluginByName(pl.name);
+
+    const rightWrap = document.createElement("div");
+    rightWrap.style.display = "flex";
+    rightWrap.style.alignItems = "center";
+    rightWrap.style.gap = "6px";
+    rightWrap.appendChild(badgeEl);
+    rightWrap.appendChild(runBtn);
+
     header.appendChild(nameWrap);
-    header.appendChild(badgeEl);
+    header.appendChild(rightWrap);
 
     const descEl = document.createElement("div");
     descEl.className = "plugin-desc";
@@ -3405,5 +3432,186 @@ async function reloadPlugins() {
       btn.disabled = false;
       btn.textContent = origText || "Yenile";
     }
+  }
+}
+
+async function runPluginByName(pluginName) {
+  if (!pluginName) return;
+  try {
+    const res = await fetch("/api/plugins/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: pluginName, arguments: {} })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    showToast(`Eklenti çalıştırıldı: ${pluginName}`, "success");
+    appendKernelLog("KAM-PLUGIN", `${pluginName} -> ${JSON.stringify(data).slice(0, 180)}`, "jit");
+  } catch (err) {
+    showToast(`Eklenti hatası: ${err.message || "hata"}`, "error");
+  }
+}
+
+async function loadRagStatus() {
+  const statsEl = document.getElementById("rag-stats-line");
+  if (!statsEl) return;
+  try {
+    const res = await fetch("/api/rag/status");
+    if (!res.ok) return;
+    const data = await res.json();
+    statsEl.textContent = `${data.total_files || 0} dosya · ${data.total_chunks || 0} blok · ${data.vocab_size || 0} terim`;
+  } catch (_) {}
+}
+
+async function indexWorkspaceRag() {
+  const btn = document.getElementById("btn-rag-index");
+  if (btn) { btn.disabled = true; btn.textContent = "İndeksleniyor..."; }
+  try {
+    const res = await fetch("/api/rag/index", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    await loadRagStatus();
+    showToast(`RAG indeksi güncellendi (${data.total_files || 0} dosya, ${data.elapsed_ms || 0} ms)`, "success");
+    appendKernelLog("KAM-RAG", `İndeksleme: ${data.indexed_files || 0} yeni, ${data.unchanged_files || 0} değişmedi (${data.total_chunks || 0} blok).`, "jit");
+  } catch (err) {
+    showToast(`RAG indeksleme hatası: ${err.message || "hata"}`, "error");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "İndeksle"; }
+  }
+}
+
+async function searchWorkspaceRag() {
+  const input = document.getElementById("rag-search-input");
+  const container = document.getElementById("rag-results-list");
+  if (!input || !container) return;
+  const q = input.value.trim();
+  if (!q) return;
+  container.innerHTML = `<div class="drawer-empty">Aranıyor...</div>`;
+  try {
+    const res = await fetch("/api/rag/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: q, top_k: 5 })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    container.innerHTML = "";
+    const hits = Array.isArray(data.hits) ? data.hits : [];
+    if (hits.length === 0) {
+      container.innerHTML = `<div class="drawer-empty">Eşleşen kod/belge bloğu bulunamadı.</div>`;
+      return;
+    }
+    hits.forEach(hit => {
+      const card = document.createElement("div");
+      card.className = "plugin-item";
+      const title = document.createElement("div");
+      title.className = "plugin-name";
+      title.textContent = `${hit.path}:${hit.start_line}-${hit.end_line} (skor: ${hit.score})`;
+      const desc = document.createElement("div");
+      desc.className = "plugin-desc";
+      desc.textContent = (hit.snippet || "").slice(0, 160);
+      card.appendChild(title);
+      card.appendChild(desc);
+      container.appendChild(card);
+    });
+  } catch (err) {
+    container.innerHTML = `<div class="drawer-empty">Hata: ${err.message || "bilinmeyen"}</div>`;
+  }
+}
+
+async function loadCheckpoints() {
+  const container = document.getElementById("checkpoints-list");
+  if (!container) return;
+  try {
+    const res = await fetch("/api/checkpoints?limit=10");
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = Array.isArray(data.checkpoints) ? data.checkpoints : [];
+    container.innerHTML = "";
+    if (list.length === 0) {
+      container.innerHTML = `<div class="drawer-empty">Henüz otomatik dosya anlık görüntüsü yok.</div>`;
+      return;
+    }
+    list.forEach(chk => {
+      const card = document.createElement("div");
+      card.className = "plugin-item";
+      const row = document.createElement("div");
+      row.style.display = "flex";
+      row.style.justifyContent = "space-between";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+      const nameEl = document.createElement("span");
+      nameEl.className = "plugin-name";
+      nameEl.textContent = `${chk.filename || chk.id}`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mini-copy-btn";
+      btn.textContent = "Geri Yükle";
+      btn.onclick = () => restoreCheckpoint(chk.id);
+      row.appendChild(nameEl);
+      row.appendChild(btn);
+      const desc = document.createElement("div");
+      desc.className = "plugin-desc";
+      desc.textContent = `${chk.reason || "snapshot"} · ${chk.created_at || ""} · ${chk.size_bytes || 0} B`;
+      card.appendChild(row);
+      card.appendChild(desc);
+      container.appendChild(card);
+    });
+  } catch (_) {}
+}
+
+async function restoreCheckpoint(checkpointId) {
+  if (!checkpointId) return;
+  try {
+    const res = await fetch(`/api/checkpoints/${encodeURIComponent(checkpointId)}/restore`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    showToast(`Dosya geri yüklendi: ${data.path || checkpointId}`, "success");
+    appendKernelLog("KAM-VAULT", `Checkpoint geri yüklendi: ${checkpointId}`, "jit");
+    loadCheckpoints();
+  } catch (err) {
+    showToast(`Geri yükleme hatası: ${err.message || "hata"}`, "error");
+  }
+}
+
+async function runQuickMission() {
+  const input = document.getElementById("mission-goal-input");
+  const container = document.getElementById("missions-list");
+  if (!input || !container) return;
+  const goal = input.value.trim();
+  if (!goal) return;
+  container.innerHTML = `<div class="drawer-empty">Görev planlanıyor...</div>`;
+  try {
+    const res = await fetch("/api/missions/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const m = data.mission || {};
+    container.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "plugin-item";
+    const head = document.createElement("div");
+    head.className = "plugin-name";
+    head.textContent = `${m.id} · ${m.total_steps || 0} adım (ΔF: -${m.expected_total_fe_reduction || 0})`;
+    const desc = document.createElement("div");
+    desc.className = "plugin-desc";
+    desc.textContent = (m.steps || []).map((s, i) => `${i + 1}. ${s.title}`).join(" → ");
+    card.appendChild(head);
+    card.appendChild(desc);
+    container.appendChild(card);
+    showToast(`Görev planı hazır (${m.total_steps || 0} adım)`, "success");
+  } catch (err) {
+    container.innerHTML = `<div class="drawer-empty">Hata: ${err.message || "bilinmeyen"}</div>`;
   }
 }

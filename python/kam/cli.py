@@ -160,6 +160,28 @@ def main():
         help="MCP (Model Context Protocol) sunucu modunu başlat"
     )
     parser.add_argument(
+        "--rag-index",
+        action="store_true",
+        help="Çalışma alanı kod ve belgelerini SHA-256 artımlı BM25+Trigram RAG indeksine ekle"
+    )
+    parser.add_argument(
+        "--rag-search",
+        type=str,
+        default="",
+        help="Yerel RAG çalışma alanı indeksinde semantik arama yap"
+    )
+    parser.add_argument(
+        "--checkpoints",
+        action="store_true",
+        help="Atomik dosya anlık görüntü (Checkpoint Vault) listesini ve istatistiklerini göster"
+    )
+    parser.add_argument(
+        "--mission",
+        type=str,
+        default="",
+        help="Yüksek seviyeli hedefi çok adımlı otonom görev planına (Mission Control) ayır"
+    )
+    parser.add_argument(
         "--agent", "-a",
         type=str,
         nargs="?",
@@ -517,6 +539,35 @@ def main():
     if args.mcp:
         server = McpServer()
         print(json.dumps(server.list_tools(), indent=2, ensure_ascii=False))
+        return
+
+    if args.rag_index:
+        agent = KamAutonomousAgent()
+        res = agent.rag_indexer.index_directory()
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+
+    if args.rag_search:
+        agent = KamAutonomousAgent()
+        if agent.rag_indexer.get_stats().get("total_chunks", 0) == 0:
+            agent.rag_indexer.index_directory()
+        hits = agent.rag_indexer.query(args.rag_search, top_k=5)
+        print(json.dumps({"query": args.rag_search, "total_hits": len(hits), "hits": hits}, indent=2, ensure_ascii=False))
+        return
+
+    if args.checkpoints:
+        agent = KamAutonomousAgent()
+        out = {
+            "stats": agent.checkpoint_vault.get_stats(),
+            "checkpoints": agent.checkpoint_vault.list_checkpoints(limit=20),
+        }
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return
+
+    if args.mission:
+        agent = KamAutonomousAgent()
+        plan = agent.mission_planner.plan_mission(args.mission)
+        print(json.dumps(plan, indent=2, ensure_ascii=False))
         return
 
     engine = KamEngine()

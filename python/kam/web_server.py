@@ -1035,11 +1035,16 @@ class KamWebHandler(SimpleHTTPRequestHandler):
         elif route == "/api/doctor":
             qs = parse_qs(urlsplit(self.path).query)
             skip_ollama = qs.get("skip_ollama", ["0"])[0] in ("1", "true", "yes")
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
             report = KamSystemDoctor.run_diagnostics(
                 knowledge_engine=getattr(KamWebHandler.llm_client, "knowledge", None),
                 scheduler=self._get_scheduler(),
                 workflow_engine=self._get_workflow_engine(),
                 audit_engine=self._get_audit_engine(),
+                rag_indexer=getattr(agent, "rag_indexer", None),
+                checkpoint_vault=getattr(agent, "checkpoint_vault", None),
+                plugin_manager=getattr(agent, "plugin_manager", None),
+                mission_planner=getattr(agent, "mission_planner", None),
                 ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"),
                 check_ollama=not skip_ollama,
             )
@@ -1078,6 +1083,55 @@ class KamWebHandler(SimpleHTTPRequestHandler):
 
         elif route == "/api/personas":
             self._send_json(self._get_personas_payload())
+            return
+
+        elif route == "/api/rag/status":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            rag = getattr(agent, "rag_indexer", None)
+            if rag is None:
+                self._send_json({"error": "RAG indexer unavailable"}, status=503)
+                return
+            self._send_json({"status": "ok", **rag.get_stats()})
+            return
+
+        elif route == "/api/checkpoints":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            vault = getattr(agent, "checkpoint_vault", None)
+            if vault is None:
+                self._send_json({"error": "Checkpoint vault unavailable"}, status=503)
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            try:
+                limit = int(qs.get("limit", ["30"])[0])
+            except (ValueError, TypeError):
+                limit = 30
+            path_filter = qs.get("path", [None])[0]
+            items = vault.list_checkpoints(limit=limit, path_filter=path_filter)
+            self._send_json({"total": len(items), "checkpoints": items, "stats": vault.get_stats()})
+            return
+
+        elif route.startswith("/api/checkpoints/") and route.endswith("/diff"):
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            vault = getattr(agent, "checkpoint_vault", None)
+            if vault is None:
+                self._send_json({"error": "Checkpoint vault unavailable"}, status=503)
+                return
+            cid = route[len("/api/checkpoints/"):-len("/diff")].strip("/")
+            res = vault.diff_checkpoint(cid)
+            if res.get("status") == "error":
+                self._send_json(res, status=404)
+                return
+            self._send_json(res)
+            return
+
+        elif route == "/api/missions":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            planner = getattr(agent, "mission_planner", None)
+            if planner is None:
+                self._send_json({"error": "Mission planner unavailable"}, status=503)
+                return
+            items = planner.list_missions(limit=30)
+            self._send_json({"total": len(items), "missions": items})
             return
 
         super().do_GET()
@@ -1301,6 +1355,28 @@ class KamWebHandler(SimpleHTTPRequestHandler):
         if route == "/api/audit_log":
             removed = self._get_audit_engine().clear()
             self._send_json({"status": "ok", "cleared_events": removed})
+            return
+
+        if route == "/api/rag/index":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            rag = getattr(agent, "rag_indexer", None)
+            if rag is None:
+                self._send_json({"error": "RAG indexer unavailable"}, status=503)
+                return
+            self._send_json(rag.clear())
+            return
+
+        if route.startswith("/api/checkpoints/"):
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            vault = getattr(agent, "checkpoint_vault", None)
+            if vault is None:
+                self._send_json({"error": "Checkpoint vault unavailable"}, status=503)
+                return
+            cid = route[len("/api/checkpoints/"):].strip("/")
+            if not vault.delete_checkpoint(cid):
+                self._send_json({"error": "Checkpoint not found"}, status=404)
+                return
+            self._send_json({"status": "ok", "deleted_id": cid})
             return
 
         self._send_json({"error": "Not Found"}, status=404)
@@ -1581,6 +1657,129 @@ class KamWebHandler(SimpleHTTPRequestHandler):
                 "total": len(plugins),
                 "plugins": plugins,
             })
+            return
+
+        elif route == "/api/plugins/run":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            pm = getattr(agent, "plugin_manager", None)
+            if pm is None:
+                self._send_json({"error": "Plugin manager unavailable"}, status=503)
+                return
+            pname = str(body.get("name") or body.get("plugin_name") or "").strip()
+            if not pname:
+                self._send_json({"error": "'name' must be a non-empty string"}, status=400)
+                return
+            pargs = body.get("arguments") if isinstance(body.get("arguments"), dict) else {}
+            res = pm.execute(pname, pargs)
+            status_code = 404 if res.get("status") == "error" and "bulunamadı" in str(res.get("error", "")).lower() else 200
+            self._send_json(res, status=status_code)
+            return
+
+        elif route == "/api/rag/index":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            rag = getattr(agent, "rag_indexer", None)
+            if rag is None:
+                self._send_json({"error": "RAG indexer unavailable"}, status=503)
+                return
+            directory = body.get("directory") or None
+            force = bool(body.get("force", False))
+            res = rag.index_directory(directory=directory, force=force)
+            self._send_json(res)
+            return
+
+        elif route == "/api/rag/search":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            rag = getattr(agent, "rag_indexer", None)
+            if rag is None:
+                self._send_json({"error": "RAG indexer unavailable"}, status=503)
+                return
+            q = str(body.get("query", "")).strip()
+            if not q:
+                self._send_json({"error": "'query' must be a non-empty string"}, status=400)
+                return
+            if rag.get_stats().get("total_chunks", 0) == 0:
+                rag.index_directory()
+            try:
+                top_k = int(body.get("top_k", 5))
+            except (ValueError, TypeError):
+                top_k = 5
+            hits = rag.query(
+                q,
+                top_k=top_k,
+                ext_filter=body.get("ext_filter") or None,
+                path_prefix=body.get("path_prefix") or None,
+            )
+            self._send_json({"status": "ok", "query": q, "total_hits": len(hits), "hits": hits})
+            return
+
+        elif route == "/api/checkpoints":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            vault = getattr(agent, "checkpoint_vault", None)
+            if vault is None:
+                self._send_json({"error": "Checkpoint vault unavailable"}, status=503)
+                return
+            raw_path = str(body.get("path", "")).strip()
+            if not raw_path:
+                self._send_json({"error": "'path' must be a non-empty string"}, status=400)
+                return
+            resolved = agent._resolve_path(raw_path)
+            res = vault.create_checkpoint(
+                resolved,
+                reason=str(body.get("reason", "manual_api_snapshot")),
+                source="web_api",
+            )
+            if res.get("status") != "created":
+                self._send_json(res, status=400)
+                return
+            self._send_json(res, status=201)
+            return
+
+        elif route.startswith("/api/checkpoints/") and route.endswith("/restore"):
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            vault = getattr(agent, "checkpoint_vault", None)
+            if vault is None:
+                self._send_json({"error": "Checkpoint vault unavailable"}, status=503)
+                return
+            cid = route[len("/api/checkpoints/"):-len("/restore")].strip("/")
+            res = vault.restore_checkpoint(cid)
+            if res.get("status") != "restored":
+                self._send_json(res, status=404)
+                return
+            self._send_json(res)
+            return
+
+        elif route == "/api/missions/plan":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            planner = getattr(agent, "mission_planner", None)
+            if planner is None:
+                self._send_json({"error": "Mission planner unavailable"}, status=503)
+                return
+            goal = str(body.get("goal", "")).strip()
+            if not goal:
+                self._send_json({"error": "'goal' must be a non-empty string"}, status=400)
+                return
+            res = planner.plan_mission(goal=goal, custom_steps=body.get("steps"))
+            self._send_json(res, status=201 if res.get("status") == "planned" else 400)
+            return
+
+        elif route == "/api/missions/execute":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            planner = getattr(agent, "mission_planner", None)
+            if planner is None:
+                self._send_json({"error": "Mission planner unavailable"}, status=503)
+                return
+            goal = str(body.get("goal", "")).strip()
+            mission_id = body.get("mission_id") or None
+            if not goal and not mission_id:
+                self._send_json({"error": "'goal' or 'mission_id' is required"}, status=400)
+                return
+            res = planner.execute_mission(
+                goal=goal or None,
+                mission_id=mission_id,
+                custom_steps=body.get("steps"),
+                dry_run=bool(body.get("dry_run", False)),
+            )
+            self._send_json(res, status=200 if res.get("status") != "error" else 400)
             return
 
         elif route == "/api/personas":

@@ -172,6 +172,10 @@ class KamSystemDoctor:
         scheduler: Any = None,
         workflow_engine: Any = None,
         audit_engine: Any = None,
+        rag_indexer: Any = None,
+        checkpoint_vault: Any = None,
+        plugin_manager: Any = None,
+        mission_planner: Any = None,
         ollama_url: str = "http://127.0.0.1:11434",
         check_ollama: bool = True,
     ) -> Dict[str, Any]:
@@ -286,6 +290,22 @@ class KamSystemDoctor:
             "detail": f"{audit_stats.get('total_events', 0)} denetim kaydı · %{audit_stats.get('success_rate_pct', 100.0)} başarı oranı.",
         })
 
+        # 7b. v4.1 RAG İndeksleyici, Geri Alma Kasası, Eklentiler & Görev Planlayıcı
+        rag_stats = rag_indexer.get_stats() if rag_indexer is not None and hasattr(rag_indexer, "get_stats") else None
+        chk_stats = checkpoint_vault.get_stats() if checkpoint_vault is not None and hasattr(checkpoint_vault, "get_stats") else None
+        plg_count = len(plugin_manager.list_plugins()) if plugin_manager is not None and hasattr(plugin_manager, "list_plugins") else 0
+        msn_count = len(mission_planner.list_missions(limit=100)) if mission_planner is not None and hasattr(mission_planner, "list_missions") else 0
+        if any(x is not None for x in (rag_stats, chk_stats, plugin_manager, mission_planner)):
+            rag_desc = f"{rag_stats.get('total_files', 0)} dosya/{rag_stats.get('total_chunks', 0)} blok" if rag_stats else "hazır"
+            chk_desc = f"{chk_stats.get('total_checkpoints', 0)} anlık görüntü" if chk_stats else "hazır"
+            checks.append({
+                "id": "sovereign_v41_engines",
+                "name": "RAG İndeks, Checkpoint Kasası & Eklentiler",
+                "status": "ok",
+                "weight": 10,
+                "detail": f"RAG: {rag_desc} · Kasa: {chk_desc} · {plg_count} eklenti · {msn_count} görev.",
+            })
+
         # 8. Yerel Ollama LLM Sunucusu (Opsiyonel — Air-Gapped modda uyarı olarak raporlanır)
         if check_ollama:
             ollama_models = []
@@ -324,6 +344,7 @@ class KamSystemDoctor:
         return {
             "status": "ok",
             "doctor_version": "KAM-System-Doctor-v3.1",
+            "kam_version": "4.1",
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             "health_score": score,

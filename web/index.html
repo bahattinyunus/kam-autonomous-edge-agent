@@ -476,6 +476,48 @@ extern "C" int kam_hotpatch_entry(const uint8_t* frame, size_t len) noexcept {
           <div class="plugins-list" id="plugins-list"></div>
         </div>
 
+        <div class="hud-section" id="rag-section">
+          <div class="jit-header-row">
+            <h3 class="hud-section-title" style="margin:0;">RAG Bilgi İndeksi</h3>
+            <button type="button" id="btn-rag-index" class="mini-copy-btn" onclick="indexWorkspaceRag()" title="Çalışma alanını SHA-256 artımlı indeksle">İndeksle</button>
+          </div>
+          <div class="empty-subtle" id="rag-stats-line" style="margin-bottom:8px;">İndeks durumu yükleniyor...</div>
+          <div class="drawer-inline-form">
+            <input
+              type="text"
+              id="rag-search-input"
+              class="drawer-inline-input"
+              placeholder="Kod veya belgede semantik ara..."
+              aria-label="RAG arama sorgusu">
+            <button type="button" id="btn-rag-search" class="drawer-inline-btn" onclick="searchWorkspaceRag()">Ara</button>
+          </div>
+          <div class="memories-list" id="rag-results-list"></div>
+        </div>
+
+        <div class="hud-section" id="checkpoints-section">
+          <div class="jit-header-row">
+            <h3 class="hud-section-title" style="margin:0;">Geri Alma Kasası (Checkpoints)</h3>
+            <button type="button" class="mini-copy-btn" onclick="loadCheckpoints()">Yenile</button>
+          </div>
+          <div class="memories-list" id="checkpoints-list"></div>
+        </div>
+
+        <div class="hud-section" id="missions-section">
+          <div class="jit-header-row">
+            <h3 class="hud-section-title" style="margin:0;">Otonom Görev Planlayıcı</h3>
+          </div>
+          <div class="drawer-inline-form">
+            <input
+              type="text"
+              id="mission-goal-input"
+              class="drawer-inline-input"
+              placeholder="Görev hedefi (örn. Sistemi ve kodu denetle)..."
+              aria-label="Otonom görev hedefi">
+            <button type="button" id="btn-run-mission" class="drawer-inline-btn" onclick="runQuickMission()">Planla</button>
+          </div>
+          <div class="memories-list" id="missions-list"></div>
+        </div>
+
         <div class="hud-section">
           <div class="jit-header-row">
             <h3 class="hud-section-title" style="margin:0;">Sistem Sağlık Doktoru</h3>

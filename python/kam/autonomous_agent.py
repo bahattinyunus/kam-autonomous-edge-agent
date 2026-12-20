@@ -23,6 +23,9 @@ from .mcp_server import McpServer
 from .code_mutator import CodeMutator
 from .scheduler_engine import KamSchedulerEngine
 from .plugin_manager import KamPluginManager
+from .rag_indexer import KamWorkspaceRAG
+from .checkpoint_vault import KamCheckpointVault
+from .mission_planner import KamMissionPlanner
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
 _MISSING = object()
@@ -627,6 +630,24 @@ class HostBridgeAPI:
     def network(self, action: str = "status", target: str = "") -> Dict[str, Any]:
         return self._agent.execute_tool("network_probe", {"action": action, "target": target})
 
+    def rag_search(self, query: str, top_k: int = 5, ext_filter: str = "") -> Dict[str, Any]:
+        return self._agent.execute_tool(
+            "rag_semantic_search",
+            {"query": query, "top_k": top_k, "ext_filter": ext_filter},
+        )
+
+    def checkpoints(self, action: str = "list", checkpoint_id: str = "", path: str = "") -> Dict[str, Any]:
+        return self._agent.execute_tool(
+            "manage_checkpoints",
+            {"action": action, "checkpoint_id": checkpoint_id, "path": path},
+        )
+
+    def mission(self, goal: str, execute: bool = False, dry_run: bool = False) -> Dict[str, Any]:
+        return self._agent.execute_tool(
+            "plan_and_execute_mission",
+            {"goal": goal, "execute": execute, "dry_run": dry_run},
+        )
+
     def file_ops(self, action: str, source: str, destination: str = "") -> Dict[str, Any]:
         return self._agent.execute_tool(
             "file_power_ops", {"action": action, "source": source, "destination": destination}
@@ -758,6 +779,18 @@ class KamAutonomousAgent:
         )
         self.plugin_manager = KamPluginManager(
             plugins_dir=os.path.join(self.workspace_root, "plugins")
+        )
+        self.rag_indexer = KamWorkspaceRAG(
+            storage_path=os.path.join(self.workspace_root, "data", "kam_rag_index.json"),
+            workspace_root=self.workspace_root,
+        )
+        self.checkpoint_vault = KamCheckpointVault(
+            storage_path=os.path.join(self.workspace_root, "data", "kam_checkpoints.json"),
+            blobs_dir=os.path.join(self.workspace_root, "data", "checkpoints"),
+        )
+        self.mission_planner = KamMissionPlanner(
+            storage_path=os.path.join(self.workspace_root, "data", "kam_missions.json"),
+            tool_executor=self.execute_tool,
         )
         self.host_bridge = HostBridgeAPI(self)
         # Durum-Korumalı (Stateful) CodeAct Python Oturum Belleği (Tam Yetkili)
@@ -1091,6 +1124,26 @@ class KamAutonomousAgent:
                 "parameters": {"filename": "Opsiyonel dosya adı (örn. ekran.png)"},
             },
             {
+                "name": "rag_index_workspace",
+                "description": "Çalışma alanındaki kod ve belgeleri SHA-256 artımlı BM25+Trigram RAG indeksine ekler.",
+                "parameters": {"directory": "Opsiyonel hedef dizin", "force": "Zorla yeniden indeksle (bool)"},
+            },
+            {
+                "name": "rag_semantic_search",
+                "description": "Yerel RAG indeksinde çalışma alanı kod ve belgeleri üzerinde semantik BM25+Trigram arama yapar.",
+                "parameters": {"query": "Arama sorgusu", "top_k": "Sonuç sayısı", "ext_filter": "Opsiyonel uzantı (örn. .py)"},
+            },
+            {
+                "name": "manage_checkpoints",
+                "description": "Atomik dosya anlık görüntüleri (snapshot) alır, listeler, diff çıkarır veya geri yükler (rollback).",
+                "parameters": {"action": "list|create|diff|restore|delete", "path": "Dosya yolu", "checkpoint_id": "Checkpoint ID"},
+            },
+            {
+                "name": "plan_and_execute_mission",
+                "description": "Yüksek seviyeli hedefi çok adımlı otonom görev planına (Mission Phases) ayırır ve isterse icra eder.",
+                "parameters": {"goal": "Görev hedefi", "execute": "İcra et (bool)", "dry_run": "Kuru çalışma (bool)"},
+            },
+            {
                 "name": "kam_defense_tool",
                 "description": "KAM'ın 18 yerleşik siber-fiziksel savunma, Aktif Çıkarım (EFE), C++20 JIT, Lyapunov CLF, CBF, EW Radar, TRN, FSO Lazer ve HJI Füze Kaçınma aracını çalıştırır.",
                 "parameters": {"tool_name": "MCP araç adı", "arguments": "Araç argüman sözlüğü"},
@@ -1175,6 +1228,62 @@ class KamAutonomousAgent:
                 res = self._tool_schedule_task(args)
             elif name == "capture_and_describe_screen":
                 res = self.capture_and_describe_screen(filename=str(args.get("filename", "")))
+            elif name == "rag_index_workspace":
+                res = self.rag_indexer.index_directory(
+                    directory=args.get("directory") or None,
+                    force=bool(args.get("force", False)),
+                )
+            elif name == "rag_semantic_search":
+                q = str(args.get("query", "")).strip()
+                if not q:
+                    res = {"status": "error", "error": "RAG arama sorgusu (query) boş olamaz."}
+                else:
+                    if self.rag_indexer.get_stats().get("total_chunks", 0) == 0:
+                        self.rag_indexer.index_directory()
+                    hits = self.rag_indexer.query(
+                        q,
+                        top_k=int(args.get("top_k", 5)),
+                        ext_filter=args.get("ext_filter") or None,
+                        path_prefix=args.get("path_prefix") or None,
+                    )
+                    res = {"status": "success", "query": q, "total_hits": len(hits), "hits": hits}
+            elif name == "manage_checkpoints":
+                act = str(args.get("action", "list")).lower().strip()
+                if act == "create":
+                    res = self.checkpoint_vault.create_checkpoint(
+                        self._resolve_path(str(args.get("path", ""))),
+                        reason=str(args.get("reason", "manual_agent_snapshot")),
+                        source="autonomous_agent",
+                    )
+                elif act == "diff":
+                    res = self.checkpoint_vault.diff_checkpoint(str(args.get("checkpoint_id", "")))
+                elif act == "restore":
+                    res = self.checkpoint_vault.restore_checkpoint(str(args.get("checkpoint_id", "")))
+                elif act == "delete":
+                    ok = self.checkpoint_vault.delete_checkpoint(str(args.get("checkpoint_id", "")))
+                    res = {"status": "deleted" if ok else "not_found", "checkpoint_id": args.get("checkpoint_id", "")}
+                else:
+                    items = self.checkpoint_vault.list_checkpoints(
+                        limit=int(args.get("limit", 25)),
+                        path_filter=args.get("path") or None,
+                    )
+                    res = {"status": "success", "total": len(items), "checkpoints": items, "stats": self.checkpoint_vault.get_stats()}
+            elif name == "plan_and_execute_mission":
+                goal = str(args.get("goal", "")).strip()
+                do_exec = bool(args.get("execute", False))
+                dry_run = bool(args.get("dry_run", False))
+                if do_exec or dry_run:
+                    res = self.mission_planner.execute_mission(
+                        goal=goal,
+                        mission_id=args.get("mission_id") or None,
+                        dry_run=dry_run,
+                    )
+                else:
+                    res = self.mission_planner.plan_mission(goal=goal)
+            elif name == "run_plugin":
+                pname = str(args.get("plugin_name") or args.get("name") or "").strip()
+                pargs = args.get("arguments") if isinstance(args.get("arguments"), dict) else {}
+                res = self.plugin_manager.execute(pname, pargs)
             elif name.lower().startswith("plugin:"):
                 res = self.plugin_manager.execute(name[7:], args)
             elif name in ("execute_python_code", "codeact"):
@@ -1479,17 +1588,26 @@ class KamAutonomousAgent:
         if parent:
             os.makedirs(parent, exist_ok=True)
 
+        checkpoint_id = None
+        if os.path.isfile(path) and hasattr(self, "checkpoint_vault"):
+            snap = self.checkpoint_vault.create_checkpoint(path, reason="pre_write_file", source="autonomous_agent")
+            if snap.get("status") == "created":
+                checkpoint_id = snap["checkpoint"]["id"]
+
         mode = "a" if append else "w"
         with open(path, mode, encoding="utf-8") as f:
             f.write(content)
 
-        return {
+        out = {
             "status": "success",
             "action": "appended" if append else "written",
             "path": path,
             "bytes_written": len(content.encode("utf-8")),
             "file_exists": os.path.isfile(path),
         }
+        if checkpoint_id:
+            out["checkpoint_id"] = checkpoint_id
+        return out
 
     def _tool_edit_file(self, args: Dict[str, Any]) -> Dict[str, Any]:
         path = self._resolve_path(args.get("path", ""))
@@ -1506,17 +1624,26 @@ class KamAutonomousAgent:
         if target not in original:
             return {"status": "error", "path": path, "error": "Hedef metin dosyada bulunamadı."}
 
+        checkpoint_id = None
+        if hasattr(self, "checkpoint_vault"):
+            snap = self.checkpoint_vault.create_checkpoint(path, reason="pre_edit_file", source="autonomous_agent")
+            if snap.get("status") == "created":
+                checkpoint_id = snap["checkpoint"]["id"]
+
         count = original.count(target)
         updated = original.replace(target, replacement)
         with open(path, "w", encoding="utf-8") as f:
             f.write(updated)
 
-        return {
+        out = {
             "status": "success",
             "path": path,
             "replacements_made": count,
             "new_size_bytes": len(updated.encode("utf-8")),
         }
+        if checkpoint_id:
+            out["checkpoint_id"] = checkpoint_id
+        return out
 
     def _tool_search_in_files(self, args: Dict[str, Any]) -> Dict[str, Any]:
         query = str(args.get("query", "")).strip()
