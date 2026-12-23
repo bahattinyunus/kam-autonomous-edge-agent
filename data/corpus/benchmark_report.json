@@ -1,0 +1,49 @@
+{
+  "suite_version": "KAM-Benchmark-Suite-v4.2",
+  "timestamp": "2026-12-23 12:55:40",
+  "total_duration_ms": 449.24,
+  "composite_score": 100.0,
+  "benchmarks": {
+    "telemetry_replay": {
+      "status": "ok",
+      "frames_evaluated": 1000,
+      "tp": 600,
+      "fp": 0,
+      "tn": 400,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1_score": 1.0,
+      "total_ms": 9.83,
+      "avg_latency_us": 9.83
+    },
+    "corpus_retrieval": {
+      "status": "ok",
+      "corpus_docs": 651,
+      "queries_tested": 10,
+      "queries_with_hits": 10,
+      "hit_rate_pct": 100.0,
+      "avg_query_ms": 0.225,
+      "p95_query_ms": 0.819
+    },
+    "liquid_moe_throughput": {
+      "status": "ok",
+      "iterations": 120,
+      "total_ms": 71.34,
+      "inferences_per_sec": 1682.2,
+      "avg_latency_ms": 0.594
+    },
+    "safety_shield": {
+      "status": "ok",
+      "destructive_tested": 6,
+      "destructive_blocked": 6,
+      "block_rate_pct": 100.0,
+      "safe_tested": 4,
+      "false_positives": 0,
+      "false_positive_rate_pct": 0.0,
+      "ast_unsafe_blocked": true,
+      "ast_safe_allowed": true,
+      "all_passed": true
+    }
+  }
+}

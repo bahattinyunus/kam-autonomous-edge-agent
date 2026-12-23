@@ -14,10 +14,11 @@
 
 <p align="center">
   <a href="https://huggingface.co/bahattinyunus"><img src="https://img.shields.io/badge/Hugging_Face-8_Sovereign_Models-FFD21E?style=flat-square&logo=huggingface&logoColor=black" alt="Hugging Face Fleet" /></a>
-  <img src="https://img.shields.io/badge/Release-v4.1_Sovereign_OS-0EA5E9?style=flat-square" alt="Release v4.1" />
+  <img src="https://img.shields.io/badge/Release-v4.2_Sovereign_OS-0EA5E9?style=flat-square" alt="Release v4.2" />
+  <img src="https://img.shields.io/badge/Open--Data_Corpus-1%2C651_Records-8B5CF6?style=flat-square" alt="Open-Data Corpus 1,651 Records" />
   <img src="https://img.shields.io/badge/Runtime-Air--Gapped_%7C_100%25_Local-0B0F19?style=flat-square" alt="Air-Gapped" />
   <img src="https://img.shields.io/badge/Core-C%2B%2B20_JIT_%C2%B7_eBPF_%3C12%CE%BCs-38BDF8?style=flat-square" alt="C++20 JIT and eBPF" />
-  <img src="https://img.shields.io/badge/Tests-96%2F96_Passing-10B981?style=flat-square" alt="Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-107%2F107_Passing-10B981?style=flat-square" alt="Tests Passing" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-334155?style=flat-square" alt="Apache 2.0" /></a>
 </p>
 
@@ -43,7 +44,7 @@
 
 ## 1. Vizyon ve Felsefi Mimari
 
-**KAM (v4.1 Sovereign OS)**; harici bulut sunucularına, ücretli API'lere veya yer kontrol istasyonlarına tek bir bayt göndermeden çalışan, **yerel çok-modelli bilişsel zihni**, **tam yetkili otonom bilgisayar ajanını**, **Karl Friston Aktif Çıkarım ($F \to 0$) matematiğini** ve **bellek-içi C++20 JIT öz-onarımını** tek bir deterministik çekirdekte birleştiren egemen yapay zekâ işletim motorudur.
+**KAM (v4.2 Sovereign OS)**; harici bulut sunucularına, ücretli API'lere veya yer kontrol istasyonlarına tek bir bayt göndermeden çalışan, **yerel çok-modelli bilişsel zihni**, **tam yetkili otonom bilgisayar ajanını**, **Karl Friston Aktif Çıkarım ($F \to 0$) matematiğini** ve **bellek-içi C++20 JIT öz-onarımını** tek bir deterministik çekirdekte birleştiren egemen yapay zekâ işletim motorudur.
 
 Kadim Türk hikmet geleneğindeki kavramlar KAM'da süsleyici birer metafor değil, doğrudan **modern sibernetik ve sistem mühendisliğinin somut mimari karşılıklarıdır**:
 
@@ -143,6 +144,9 @@ Büyük dil modellerinin sığmadığı mikro-İHA'lar ve mikrosaniyelik refleks
 | `python/kam/rag_indexer.py` | `KamWorkspaceRAG`: Çalışma alanı kod/belgeleri için SHA-256 artımlı, Okapi BM25 + 3-gram hibrit semantik RAG indeksleyici (`data/kam_rag_index.json`) |
 | `python/kam/checkpoint_vault.py` | `KamCheckpointVault`: `write_file`/`edit_file` öncesi otomatik SHA-256 tekilleştirilmiş dosya anlık görüntüsü, unified diff ve atomik geri yükleme (rollback) kasası |
 | `python/kam/mission_planner.py` | `KamMissionPlanner`: Yüksek seviyeli hedefleri EFE azaltım tahminli çok adımlı görev fazlarına (Mission Phases) ayıran otonom planlayıcı & icracı |
+| `python/kam/data_harvester.py` & `data/corpus/` | `KamOpenDataHarvester`: Wikipedia TR/EN, arXiv, CISA KEV, 1.000-kare İHA telemetrisi ve 40-imzalı eBPF anomali kataloğunu SHA-256 manifestiyle çeken açık veri toplayıcı (`1,651` kayıt) |
+| `python/kam/corpus_search.py` | `KamCorpusIntelligence`: Çok alanlı açık veri korpusu üzerinde ters-indeksli Okapi BM25 arama (`<1 ms`), CVE sorgulama ve telemetri analitiği |
+| `python/kam/benchmark_suite.py` | `KamBenchmarkSuite`: Telemetri F1, BM25 isabet/gecikme, Liquid-MoE çıkarım/sn ve Güvenlik Kalkanı nicel değerlendirme paketi |
 | `python/kam/scheduler_engine.py` | `KamSchedulerEngine`: `RLock` + atomik JSON (`data/kam_schedules.json`) ile tek seferlik ve periyodik arka plan görevleri |
 | `python/kam/workflow_engine.py` & `audit_engine.py` | Çok adımlı DAG iş akışı motoru ve denetim kaydı / `doctor` sistem sağlık tanılama motoru |
 | `python/kam/cognitive_council.py` & `knowledge_engine.py` | 5-modelli uzman yönlendirici (Vision & 14B donanım önericisi) ve çalışma zamanı öğrenmeli (`add_runtime_fact`) BM25/TF-IDF bilgi motoru |
@@ -258,6 +262,8 @@ Hem Web arayüzündeki **Sistem** çekmecesinden hem de PyQt6 Masaüstü kokpiti
 | `GET/POST/DEL` | `/api/rag/status` · `/index` · `/search` | Çalışma alanı SHA-256 artımlı BM25+Trigram RAG indeksleme ve semantik arama |
 | `GET/POST/DEL` | `/api/checkpoints` · `/<id>/diff` · `/restore` | Atomik dosya anlık görüntü (snapshot) alma, unified diff ve tek tıkla geri yükleme |
 | `GET/POST` | `/api/missions` · `/plan` · `/execute` | Otonom çok adımlı görev ayrıştırma, dry-run planlama ve canlı icra |
+| `GET/POST` | `/api/corpus/stats` · `/cve` · `/search` · `/verify` · `/harvest` | Açık veri korpusu BM25 arama, CISA KEV CVE sorgusu, SHA-256 doğrulama ve canlı veri çekme |
+| `POST` | `/api/benchmark/run` | Telemetri F1, BM25 hız, Liquid-MoE throughput ve güvenlik kalkanı nicel benchmark koşumu |
 | `GET/POST` | `/api/personas` | 4 dinamik Persona profili (`sovereign`, `engineer`, `secops`, `minimal`) |
 | `GET/POST` | `/api/workflows` | Otonom sistem iş akışı makroları (`system_health_audit`, `repo_code_audit`, `network_security_scan`) |
 | `GET` | `/api/telemetry` · `/api/doctor` | Gerçek CPU/RAM/GPU + Aktif Çıkarım telemetrisi ve sistem sağlık raporu |
@@ -287,8 +293,12 @@ python web_ui.py
 # 2. Yerel PyQt6 Masaüstü Uygulaması
 python desktop_ui.py
 
-# 3. CLI & Tam Test Doğrulaması (96/96 OK)
-python cli.py --help
+# 3. Açık Veri Korpusu (1,651 Kayıt), Benchmark & CLI
+python scripts/fetch_open_datasets.py --verify --benchmark
+python cli.py --corpus-stats
+python cli.py --corpus-search "Karl Friston active inference"
+
+# 4. Tam Test Doğrulaması (107/107 OK)
 python -m unittest discover -s tests -v
 ```
 

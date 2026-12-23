@@ -477,7 +477,7 @@ class TestKam(unittest.TestCase):
         # Test cli.py with --full-audit
         res_audit = subprocess.run([sys.executable, "cli.py", "--full-audit"], capture_output=True, text=True, check=True)
         audit_data = json.loads(res_audit.stdout)
-        self.assertEqual(audit_data["total_mcp_tools"], 18)
+        self.assertEqual(audit_data["total_mcp_tools"], 20)
         self.assertIn("byzantine_pqc_swarm", audit_data)
         self.assertIn("terrain_relative_nav", audit_data)
         self.assertIn("actuator_reconfiguration", audit_data)

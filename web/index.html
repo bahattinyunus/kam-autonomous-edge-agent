@@ -518,6 +518,35 @@ extern "C" int kam_hotpatch_entry(const uint8_t* frame, size_t len) noexcept {
           <div class="memories-list" id="missions-list"></div>
         </div>
 
+        <div class="hud-section" id="corpus-section">
+          <div class="jit-header-row">
+            <h3 class="hud-section-title" style="margin:0;">Açık Veri Korpusu &amp; Tehdit İstihbaratı</h3>
+            <div style="display:flex;gap:4px;">
+              <button type="button" id="btn-corpus-verify" class="mini-copy-btn" onclick="verifyCorpusIntegrity()" title="SHA-256 bütünlük doğrulama">Doğrula</button>
+              <button type="button" id="btn-run-benchmark" class="mini-copy-btn" onclick="runBenchmarkSuite()" title="Nicel benchmark çalıştır">Benchmark</button>
+            </div>
+          </div>
+          <div class="empty-subtle" id="corpus-stats-line" style="margin-bottom:8px;">Korpus istatistikleri yükleniyor...</div>
+          <div class="drawer-inline-form" style="gap:6px;">
+            <select id="corpus-domain-select" class="drawer-inline-input" style="max-width:112px;flex:0 0 112px;" aria-label="Korpus alanı">
+              <option value="all">Tümü</option>
+              <option value="wiki_tr">Wiki TR</option>
+              <option value="wiki_en">Wiki EN</option>
+              <option value="arxiv">arXiv</option>
+              <option value="cisa_kev">CISA KEV</option>
+              <option value="ebpf_catalog">eBPF</option>
+            </select>
+            <input
+              type="text"
+              id="corpus-search-input"
+              class="drawer-inline-input"
+              placeholder="Wiki, arXiv, CVE veya eBPF ara..."
+              aria-label="Korpus arama sorgusu">
+            <button type="button" id="btn-corpus-search" class="drawer-inline-btn" onclick="searchSovereignCorpus()">Ara</button>
+          </div>
+          <div class="memories-list" id="corpus-results-list"></div>
+        </div>
+
         <div class="hud-section">
           <div class="jit-header-row">
             <h3 class="hud-section-title" style="margin:0;">Sistem Sağlık Doktoru</h3>

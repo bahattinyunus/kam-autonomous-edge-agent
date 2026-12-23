@@ -13,6 +13,7 @@ from .actuator_reconfigurator import ActuatorFaultReconfigurator
 from .covert_fso_comm import FsoLinkParameters, CovertFsoLaserTransceiver
 from .radiation_ecc_scrubber import RadiationHardenedMemoryScrubber
 from .differential_game_evasion import MissileEngagementState, DifferentialGameMissileEvasion
+from .corpus_search import KamCorpusIntelligence
 
 
 class McpServer:
@@ -27,6 +28,12 @@ class McpServer:
         self.inference = ActiveInferenceEngine()
         self.active_channel = "UART-2"
         self.npu_temp_c = 48.2
+        self._corpus_intel = None
+
+    def _get_corpus_intel(self) -> KamCorpusIntelligence:
+        if self._corpus_intel is None:
+            self._corpus_intel = KamCorpusIntelligence()
+        return self._corpus_intel
 
     def list_tools(self) -> Dict[str, Any]:
         return {
@@ -225,6 +232,31 @@ class McpServer:
                         },
                     },
                 },
+                {
+                    "name": "search_sovereign_corpus",
+                    "description": "KAM v4.2 çok alanlı açık veri korpusunda (Wikipedia TR/EN, arXiv, CISA KEV, eBPF) BM25 semantik arama yap.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string"},
+                            "domain": {"type": "string"},
+                            "top_k": {"type": "integer"},
+                        },
+                        "required": ["query"],
+                    },
+                },
+                {
+                    "name": "lookup_cisa_cve",
+                    "description": "CISA KEV aktif istismar edilen zafiyetler (CVE) kataloğunda ürün, CVE ID veya fidye yazılımı filtreli sorgulama yap.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string"},
+                            "ransomware_only": {"type": "boolean"},
+                            "limit": {"type": "integer"},
+                        },
+                    },
+                },
             ]
         }
 
@@ -378,6 +410,18 @@ class McpServer:
                 evader_max_g=float(args.get("evader_max_g", 9.0)),
             )
             return DifferentialGameMissileEvasion.solve_hji_evasion_maneuver(m_state)
+        elif name == "search_sovereign_corpus":
+            q = str(args.get("query", "")).strip()
+            dom = str(args.get("domain", "all")).strip().lower()
+            top_k = max(1, min(20, int(args.get("top_k", 5) or 5)))
+            hits = self._get_corpus_intel().search(q, domain=dom, top_k=top_k)
+            return {"status": "success", "query": q, "domain": dom, "total_hits": len(hits), "hits": hits}
+        elif name == "lookup_cisa_cve":
+            return self._get_corpus_intel().lookup_cve(
+                query=str(args.get("query", "")).strip(),
+                ransomware_only=bool(args.get("ransomware_only", False)),
+                limit=int(args.get("limit", 15) or 15),
+            )
         return {"error": f"Bilinmeyen araç: {name}"}
 
     def handle_jsonrpc(self, request: Dict[str, Any]) -> Dict[str, Any]:

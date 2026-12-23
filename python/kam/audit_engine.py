@@ -176,6 +176,7 @@ class KamSystemDoctor:
         checkpoint_vault: Any = None,
         plugin_manager: Any = None,
         mission_planner: Any = None,
+        corpus_intel: Any = None,
         ollama_url: str = "http://127.0.0.1:11434",
         check_ollama: bool = True,
     ) -> Dict[str, Any]:
@@ -304,6 +305,21 @@ class KamSystemDoctor:
                 "status": "ok",
                 "weight": 10,
                 "detail": f"RAG: {rag_desc} · Kasa: {chk_desc} · {plg_count} eklenti · {msn_count} görev.",
+            })
+
+        # 7c. v4.2 Açık Veri Korpusu (Wikipedia TR/EN, arXiv, CISA KEV, eBPF, İHA Telemetri)
+        if corpus_intel is not None and hasattr(corpus_intel, "get_stats"):
+            c_stats = corpus_intel.get_stats()
+            c_docs = int(c_stats.get("total_indexed_docs", 0))
+            c_frames = int(c_stats.get("telemetry_frames", 0))
+            c_domains = c_stats.get("domain_counts", {})
+            dom_desc = ", ".join(f"{k}:{v}" for k, v in sorted(c_domains.items())) if c_domains else "boş"
+            checks.append({
+                "id": "sovereign_v42_corpus",
+                "name": "Açık Veri Korpusu & Tehdit İstihbaratı (v4.2)",
+                "status": "ok" if c_docs > 0 else "warn",
+                "weight": 10,
+                "detail": f"{c_docs} BM25 belge ({dom_desc}) · {c_frames} İHA telemetri karesi.",
             })
 
         # 8. Yerel Ollama LLM Sunucusu (Opsiyonel — Air-Gapped modda uyarı olarak raporlanır)

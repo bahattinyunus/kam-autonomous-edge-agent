@@ -26,6 +26,8 @@ from .plugin_manager import KamPluginManager
 from .rag_indexer import KamWorkspaceRAG
 from .checkpoint_vault import KamCheckpointVault
 from .mission_planner import KamMissionPlanner
+from .data_harvester import KamOpenDataHarvester
+from .corpus_search import KamCorpusIntelligence
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
 _MISSING = object()
@@ -648,6 +650,24 @@ class HostBridgeAPI:
             {"goal": goal, "execute": execute, "dry_run": dry_run},
         )
 
+    def corpus(self, query: str, domain: str = "all", top_k: int = 5) -> Dict[str, Any]:
+        return self._agent.execute_tool(
+            "search_corpus",
+            {"query": query, "domain": domain, "top_k": top_k},
+        )
+
+    def cve(self, query: str = "", ransomware_only: bool = False, limit: int = 10) -> Dict[str, Any]:
+        return self._agent.execute_tool(
+            "lookup_cve",
+            {"query": query, "ransomware_only": ransomware_only, "limit": limit},
+        )
+
+    def harvest(self, action: str = "status", sources: Optional[List[str]] = None) -> Dict[str, Any]:
+        return self._agent.execute_tool(
+            "harvest_open_data",
+            {"action": action, "sources": sources or []},
+        )
+
     def file_ops(self, action: str, source: str, destination: str = "") -> Dict[str, Any]:
         return self._agent.execute_tool(
             "file_power_ops", {"action": action, "source": source, "destination": destination}
@@ -792,6 +812,9 @@ class KamAutonomousAgent:
             storage_path=os.path.join(self.workspace_root, "data", "kam_missions.json"),
             tool_executor=self.execute_tool,
         )
+        corpus_dir = os.path.join(self.workspace_root, "data", "corpus")
+        self.data_harvester = KamOpenDataHarvester(corpus_dir=corpus_dir)
+        self.corpus_intel = KamCorpusIntelligence(corpus_dir=corpus_dir)
         self.host_bridge = HostBridgeAPI(self)
         # Durum-Korumalı (Stateful) CodeAct Python Oturum Belleği (Tam Yetkili)
         self.codeact_globals: Dict[str, Any] = {
@@ -1144,6 +1167,21 @@ class KamAutonomousAgent:
                 "parameters": {"goal": "Görev hedefi", "execute": "İcra et (bool)", "dry_run": "Kuru çalışma (bool)"},
             },
             {
+                "name": "search_corpus",
+                "description": "KAM v4.2 çok alanlı açık veri korpusunda (Wikipedia TR/EN, arXiv, CISA KEV, eBPF) BM25 arama yapar.",
+                "parameters": {"query": "Arama sorgusu", "domain": "all|wiki_tr|wiki_en|arxiv|cisa_kev|ebpf_catalog", "top_k": "Sonuç sayısı"},
+            },
+            {
+                "name": "lookup_cve",
+                "description": "CISA KEV aktif istismar edilen zafiyet (CVE) kataloğunda arama ve fidye yazılımı filtrelemesi yapar.",
+                "parameters": {"query": "CVE ID veya ürün", "ransomware_only": "Sadece fidye yazılımı (bool)", "limit": "Sonuç sınırı"},
+            },
+            {
+                "name": "harvest_open_data",
+                "description": "Açık veri korpusu durumunu gösterir, SHA-256 bütünlüğünü doğrular, telemetri/benchmark analiz eder veya canlı veri çeker.",
+                "parameters": {"action": "status|verify|telemetry|benchmark|harvest", "sources": "Kaynak listesi"},
+            },
+            {
                 "name": "kam_defense_tool",
                 "description": "KAM'ın 18 yerleşik siber-fiziksel savunma, Aktif Çıkarım (EFE), C++20 JIT, Lyapunov CLF, CBF, EW Radar, TRN, FSO Lazer ve HJI Füze Kaçınma aracını çalıştırır.",
                 "parameters": {"tool_name": "MCP araç adı", "arguments": "Araç argüman sözlüğü"},
@@ -1280,6 +1318,46 @@ class KamAutonomousAgent:
                     )
                 else:
                     res = self.mission_planner.plan_mission(goal=goal)
+            elif name == "search_corpus":
+                q = str(args.get("query", "")).strip()
+                if not q:
+                    res = {"status": "error", "error": "Korpus arama sorgusu (query) boş olamaz."}
+                else:
+                    dom = str(args.get("domain", "all")).strip().lower()
+                    top_k = max(1, min(20, int(args.get("top_k", 5) or 5)))
+                    hits = self.corpus_intel.search(
+                        q,
+                        domain=dom,
+                        category=args.get("category") or None,
+                        top_k=top_k,
+                    )
+                    res = {"status": "success", "query": q, "domain": dom, "total_hits": len(hits), "hits": hits}
+            elif name == "lookup_cve":
+                res = self.corpus_intel.lookup_cve(
+                    query=str(args.get("query", "")).strip(),
+                    ransomware_only=bool(args.get("ransomware_only", False)),
+                    limit=int(args.get("limit", 15) or 15),
+                )
+            elif name == "harvest_open_data":
+                act = str(args.get("action", "status")).strip().lower()
+                if act == "verify":
+                    res = self.data_harvester.verify_corpus_integrity()
+                elif act == "telemetry":
+                    res = self.corpus_intel.analyze_telemetry_benchmark()
+                elif act == "benchmark":
+                    from .benchmark_suite import KamBenchmarkSuite
+                    suite = KamBenchmarkSuite(corpus_dir=self.data_harvester.corpus_dir)
+                    res = suite.run_all(save_report=bool(args.get("save_report", False)), corpus_intel=self.corpus_intel)
+                elif act == "harvest":
+                    srcs = args.get("sources") if isinstance(args.get("sources"), list) and args.get("sources") else None
+                    res = self.data_harvester.harvest_all(sources=srcs)
+                    self.corpus_intel.reload()
+                else:
+                    res = {
+                        "status": "success",
+                        "stats": self.corpus_intel.get_stats(),
+                        "summary": self.data_harvester.get_corpus_summary(),
+                    }
             elif name == "run_plugin":
                 pname = str(args.get("plugin_name") or args.get("name") or "").strip()
                 pargs = args.get("arguments") if isinstance(args.get("arguments"), dict) else {}

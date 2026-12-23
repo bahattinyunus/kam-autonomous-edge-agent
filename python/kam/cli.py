@@ -214,6 +214,37 @@ def main():
         action="store_true",
         help="Kalıcı denetim izi (Audit Trail) kayıtlarını ve başarı/gecikme istatistiklerini yazdır"
     )
+    parser.add_argument(
+        "--harvest-data",
+        nargs="?",
+        const="all",
+        default=None,
+        help="Canlı açık veri korpusunu çek (all veya virgülle ayrılmış kaynaklar: wiki_tr,wiki_en,arxiv,cisa_kev,uav_telemetry,ebpf_catalog)"
+    )
+    parser.add_argument(
+        "--corpus-stats",
+        action="store_true",
+        help="Açık veri korpusu manifest ve BM25 indeks istatistiklerini göster"
+    )
+    parser.add_argument(
+        "--corpus-search",
+        type=str,
+        default="",
+        help="Çok alanlı açık veri korpusunda (Wikipedia TR/EN, arXiv, CISA KEV, eBPF) BM25 ara"
+    )
+    parser.add_argument(
+        "--cve",
+        type=str,
+        default=None,
+        nargs="?",
+        const="",
+        help="CISA KEV aktif istismar edilen zafiyet (CVE) kataloğunda sorgula"
+    )
+    parser.add_argument(
+        "--benchmark-suite",
+        action="store_true",
+        help="KAM v4.2 nicel benchmark paketini (telemetri F1, BM25 hız, Liquid-MoE, güvenlik kalkanı) çalıştır"
+    )
 
     args = parser.parse_args()
 
@@ -568,6 +599,41 @@ def main():
         agent = KamAutonomousAgent()
         plan = agent.mission_planner.plan_mission(args.mission)
         print(json.dumps(plan, indent=2, ensure_ascii=False))
+        return
+
+    if args.harvest_data is not None:
+        from .data_harvester import KamOpenDataHarvester
+        harv = KamOpenDataHarvester()
+        sources = None if args.harvest_data in ("", "all") else [s.strip() for s in args.harvest_data.split(",") if s.strip()]
+        res = harv.harvest_all(sources=sources)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+
+    if args.corpus_stats:
+        from .corpus_search import KamCorpusIntelligence
+        from .data_harvester import KamOpenDataHarvester
+        ci = KamCorpusIntelligence()
+        harv = KamOpenDataHarvester()
+        print(json.dumps({"stats": ci.get_stats(), "summary": harv.get_corpus_summary()}, indent=2, ensure_ascii=False))
+        return
+
+    if args.corpus_search:
+        from .corpus_search import KamCorpusIntelligence
+        ci = KamCorpusIntelligence()
+        hits = ci.search(args.corpus_search, domain="all", top_k=6)
+        print(json.dumps({"query": args.corpus_search, "total_hits": len(hits), "hits": hits}, indent=2, ensure_ascii=False))
+        return
+
+    if args.cve is not None:
+        from .corpus_search import KamCorpusIntelligence
+        ci = KamCorpusIntelligence()
+        print(json.dumps(ci.lookup_cve(query=args.cve, limit=15), indent=2, ensure_ascii=False))
+        return
+
+    if args.benchmark_suite:
+        from .benchmark_suite import KamBenchmarkSuite
+        suite = KamBenchmarkSuite()
+        print(json.dumps(suite.run_all(save_report=False), indent=2, ensure_ascii=False))
         return
 
     engine = KamEngine()

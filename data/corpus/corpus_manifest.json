@@ -1,0 +1,75 @@
+{
+  "version": "4.2",
+  "updated_at": "2026-12-23 12:55:20",
+  "total_datasets": 6,
+  "total_records": 1651,
+  "total_bytes": 1635722,
+  "datasets": [
+    {
+      "key": "arxiv",
+      "filename": "arxiv_research_papers.json",
+      "source_name": "arXiv Research API (Atom XML)",
+      "source_url": "https://export.arxiv.org/api/query",
+      "license": "arXiv Open Access Metadata",
+      "record_count": 150,
+      "size_bytes": 277943,
+      "sha256": "c9ce2ebaeba2519e73b4a6b3311c9645be86f53737a7d3e6af5272ea3f2d6e64",
+      "updated_at": "2026-12-23 12:55:20"
+    },
+    {
+      "key": "cisa_kev",
+      "filename": "cisa_kev_threats.json",
+      "source_name": "CISA Known Exploited Vulnerabilities (KEV)",
+      "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "license": "US Public Domain (CISA KEV)",
+      "record_count": 300,
+      "size_bytes": 380082,
+      "sha256": "3c850e644f9dd3ebc611806f61f57e7808ba322aa8c2ec868dcfa59f740d25b2",
+      "updated_at": "2026-12-23 12:55:20"
+    },
+    {
+      "key": "ebpf_catalog",
+      "filename": "ebpf_anomaly_catalog_extended.json",
+      "source_name": "KAM Extended eBPF Kernel Anomaly Catalog",
+      "source_url": "local://kam/ebpf_anomaly_catalog",
+      "license": "Apache-2.0",
+      "record_count": 40,
+      "size_bytes": 31662,
+      "sha256": "1abc1477772fed3de6bd563795aebe9710a05b34d765b2c6b77fb820d526d6e3",
+      "updated_at": "2026-12-23 12:55:20"
+    },
+    {
+      "key": "uav_telemetry",
+      "filename": "uav_telemetry_1000frames.json",
+      "source_name": "KAM Physics-Grounded UAV Telemetry (1000 Frames)",
+      "source_url": "local://kam/physics_telemetry_generator",
+      "license": "Apache-2.0 (Synthetic Physics Benchmark)",
+      "record_count": 1000,
+      "size_bytes": 777089,
+      "sha256": "32febf6f0bf835e06e079475f1eb181ae0299b45ea69b6d40e96903358f735fa",
+      "updated_at": "2026-12-23 12:55:20"
+    },
+    {
+      "key": "wiki_en",
+      "filename": "wiki_en_technical.json",
+      "source_name": "Wikipedia (EN) REST v1",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/",
+      "license": "CC BY-SA 4.0",
+      "record_count": 39,
+      "size_bytes": 43897,
+      "sha256": "fb60f16d47f20319192e95810c7c6088a7a4e94467465f64f188eb11f15eb7be",
+      "updated_at": "2026-12-23 12:55:13"
+    },
+    {
+      "key": "wiki_tr",
+      "filename": "wiki_tr_encyclopedia.json",
+      "source_name": "Wikipedia (TR) REST v1",
+      "source_url": "https://tr.wikipedia.org/api/rest_v1/page/summary/",
+      "license": "CC BY-SA 4.0",
+      "record_count": 122,
+      "size_bytes": 125049,
+      "sha256": "7812b3aabb1170259525bd004b2f179a69c43781604dfd47908070b2a361038f",
+      "updated_at": "2026-12-23 12:55:07"
+    }
+  ]
+}

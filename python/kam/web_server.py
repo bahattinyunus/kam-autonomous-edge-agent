@@ -1045,6 +1045,7 @@ class KamWebHandler(SimpleHTTPRequestHandler):
                 checkpoint_vault=getattr(agent, "checkpoint_vault", None),
                 plugin_manager=getattr(agent, "plugin_manager", None),
                 mission_planner=getattr(agent, "mission_planner", None),
+                corpus_intel=getattr(agent, "corpus_intel", None),
                 ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"),
                 check_ollama=not skip_ollama,
             )
@@ -1132,6 +1133,32 @@ class KamWebHandler(SimpleHTTPRequestHandler):
                 return
             items = planner.list_missions(limit=30)
             self._send_json({"total": len(items), "missions": items})
+            return
+
+        elif route == "/api/corpus/stats":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            intel = getattr(agent, "corpus_intel", None)
+            harv = getattr(agent, "data_harvester", None)
+            if intel is None or harv is None:
+                self._send_json({"error": "Corpus intelligence unavailable"}, status=503)
+                return
+            self._send_json({"status": "ok", "stats": intel.get_stats(), "summary": harv.get_corpus_summary()})
+            return
+
+        elif route == "/api/corpus/cve":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            intel = getattr(agent, "corpus_intel", None)
+            if intel is None:
+                self._send_json({"error": "Corpus intelligence unavailable"}, status=503)
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            q = qs.get("q", [""])[0]
+            rw = qs.get("ransomware", ["0"])[0] in ("1", "true", "yes")
+            try:
+                limit = int(qs.get("limit", ["15"])[0])
+            except (ValueError, TypeError):
+                limit = 15
+            self._send_json(intel.lookup_cve(query=q, ransomware_only=rw, limit=limit))
             return
 
         super().do_GET()
@@ -1780,6 +1807,73 @@ class KamWebHandler(SimpleHTTPRequestHandler):
                 dry_run=bool(body.get("dry_run", False)),
             )
             self._send_json(res, status=200 if res.get("status") != "error" else 400)
+            return
+
+        elif route == "/api/corpus/search":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            intel = getattr(agent, "corpus_intel", None)
+            if intel is None:
+                self._send_json({"error": "Corpus intelligence unavailable"}, status=503)
+                return
+            q = str(body.get("query", "")).strip()
+            if not q:
+                self._send_json({"error": "'query' must be a non-empty string"}, status=400)
+                return
+            dom = str(body.get("domain", "all")).strip().lower()
+            cat = body.get("category") or None
+            try:
+                top_k = max(1, min(30, int(body.get("top_k", 6))))
+            except (ValueError, TypeError):
+                top_k = 6
+            hits = intel.search(q, domain=dom, category=cat, top_k=top_k)
+            self._send_json({
+                "status": "success",
+                "query": q,
+                "domain": dom,
+                "total_hits": len(hits),
+                "hits": hits,
+            })
+            return
+
+        elif route == "/api/corpus/verify":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            harv = getattr(agent, "data_harvester", None)
+            if harv is None:
+                self._send_json({"error": "Data harvester unavailable"}, status=503)
+                return
+            self._send_json(harv.verify_corpus_integrity())
+            return
+
+        elif route == "/api/corpus/harvest":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            harv = getattr(agent, "data_harvester", None)
+            intel = getattr(agent, "corpus_intel", None)
+            if harv is None or intel is None:
+                self._send_json({"error": "Data harvester unavailable"}, status=503)
+                return
+            sources = body.get("sources")
+            if sources is not None and not isinstance(sources, list):
+                self._send_json({"error": "'sources' must be a list"}, status=400)
+                return
+            try:
+                res = harv.harvest_all(sources=sources if sources else None)
+                intel.reload()
+                self._send_json(res, status=200 if res.get("status") != "error" else 500)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            return
+
+        elif route == "/api/benchmark/run":
+            from .benchmark_suite import KamBenchmarkSuite
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            harv = getattr(agent, "data_harvester", None)
+            intel = getattr(agent, "corpus_intel", None)
+            suite = KamBenchmarkSuite(corpus_dir=getattr(harv, "corpus_dir", None))
+            rep = suite.run_all(
+                save_report=bool(body.get("save_report", False)),
+                corpus_intel=intel,
+            )
+            self._send_json(rep)
             return
 
         elif route == "/api/personas":

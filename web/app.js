@@ -991,6 +991,7 @@ function switchDrawerTab(tabId, btnEl) {
     loadPlugins();
     loadRagStatus();
     loadCheckpoints();
+    loadCorpusStats();
   }
 }
 
@@ -3613,5 +3614,116 @@ async function runQuickMission() {
     showToast(`Görev planı hazır (${m.total_steps || 0} adım)`, "success");
   } catch (err) {
     container.innerHTML = `<div class="drawer-empty">Hata: ${err.message || "bilinmeyen"}</div>`;
+  }
+}
+
+async function loadCorpusStats() {
+  const statsEl = document.getElementById("corpus-stats-line");
+  if (!statsEl) return;
+  try {
+    const res = await fetch("/api/corpus/stats");
+    if (!res.ok) return;
+    const data = await res.json();
+    const s = data.stats || {};
+    const doms = s.domain_counts || {};
+    const domText = Object.keys(doms).map(k => `${k}:${doms[k]}`).join(" · ");
+    statsEl.textContent = `${s.total_indexed_docs || 0} belge · ${s.telemetry_frames || 0} telemetri karesi${domText ? " (" + domText + ")" : ""}`;
+  } catch (_) {}
+}
+
+async function searchSovereignCorpus() {
+  const input = document.getElementById("corpus-search-input");
+  const domSel = document.getElementById("corpus-domain-select");
+  const container = document.getElementById("corpus-results-list");
+  if (!input || !container) return;
+  const q = input.value.trim();
+  if (!q) return;
+  const domain = domSel ? domSel.value : "all";
+  container.innerHTML = `<div class="drawer-empty">Korpus taranıyor...</div>`;
+  try {
+    const res = await fetch("/api/corpus/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: q, domain, top_k: 6 })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    container.innerHTML = "";
+    const hits = Array.isArray(data.hits) ? data.hits : [];
+    if (hits.length === 0) {
+      container.innerHTML = `<div class="drawer-empty">Eşleşen korpus kaydı bulunamadı.</div>`;
+      return;
+    }
+    hits.forEach(hit => {
+      const card = document.createElement("div");
+      card.className = "plugin-item";
+      const title = document.createElement("div");
+      title.className = "plugin-name";
+      title.textContent = `[${hit.domain}] ${hit.title} (skor: ${hit.score})`;
+      const desc = document.createElement("div");
+      desc.className = "plugin-desc";
+      desc.textContent = (hit.snippet || "").slice(0, 170);
+      card.appendChild(title);
+      card.appendChild(desc);
+      container.appendChild(card);
+    });
+  } catch (err) {
+    container.innerHTML = `<div class="drawer-empty">Hata: ${err.message || "bilinmeyen"}</div>`;
+  }
+}
+
+async function verifyCorpusIntegrity() {
+  const btn = document.getElementById("btn-corpus-verify");
+  if (btn) { btn.disabled = true; btn.textContent = "Kontrol..."; }
+  try {
+    const res = await fetch("/api/corpus/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const ok = data.status === "verified";
+    showToast(`SHA-256 Korpus: ${data.status} (${data.verified_count || 0} OK / ${data.failed_count || 0} hata)`, ok ? "success" : "error");
+    appendKernelLog("KAM-CORPUS", `Doğrulama ${data.status}: ${data.total_records || 0} kayıt kontrol edildi.`, "jit");
+  } catch (err) {
+    showToast(`Doğrulama hatası: ${err.message || "hata"}`, "error");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Doğrula"; }
+  }
+}
+
+async function runBenchmarkSuite() {
+  const btn = document.getElementById("btn-run-benchmark");
+  const container = document.getElementById("corpus-results-list");
+  if (btn) { btn.disabled = true; btn.textContent = "Ölçülüyor..."; }
+  try {
+    const res = await fetch("/api/benchmark/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ save_report: false })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const bm = data.benchmarks || {};
+    if (container) {
+      container.innerHTML = "";
+      const card = document.createElement("div");
+      card.className = "plugin-item";
+      const head = document.createElement("div");
+      head.className = "plugin-name";
+      head.textContent = `Bileşik Skor: ${data.composite_score}/100 (${data.total_duration_ms} ms)`;
+      const desc = document.createElement("div");
+      desc.className = "plugin-desc";
+      desc.textContent = `F1: ${(bm.telemetry_replay || {}).f1_score} · BM25: %${(bm.corpus_retrieval || {}).hit_rate_pct} · MoE: ${(bm.liquid_moe_throughput || {}).inferences_per_sec}/s · Kalkan: %${(bm.safety_shield || {}).block_rate_pct}`;
+      card.appendChild(head);
+      card.appendChild(desc);
+      container.appendChild(card);
+    }
+    showToast(`Benchmark tamamlandı: ${data.composite_score}/100`, "success");
+  } catch (err) {
+    showToast(`Benchmark hatası: ${err.message || "hata"}`, "error");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Benchmark"; }
   }
 }
