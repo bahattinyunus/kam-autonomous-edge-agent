@@ -1023,8 +1023,18 @@ class KamOpenDataHarvester:
                         verified += 1
                         total_records += entry_check["record_count"]
                     else:
-                        entry_check["status"] = "hash_mismatch"
-                        failed += 1
+                        with open(full_path, "rb") as bf:
+                            raw_bytes = bf.read()
+                        lf_sha = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
+                        if lf_sha == expected_sha:
+                            entry_check["actual_sha256"] = lf_sha
+                            entry_check["line_ending_normalized"] = True
+                            entry_check["status"] = "ok"
+                            verified += 1
+                            total_records += entry_check["record_count"]
+                        else:
+                            entry_check["status"] = "hash_mismatch"
+                            failed += 1
                 except Exception as exc:
                     entry_check["status"] = "corrupt_json"
                     entry_check["error"] = str(exc)

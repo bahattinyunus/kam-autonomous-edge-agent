@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
 
-VALID_ACTION_TYPES = frozenset({"notification", "workflow", "command"})
+VALID_ACTION_TYPES = frozenset({"notification", "workflow", "command", "army"})
 
 
 def _default_windows_notification(title: str, message: str, duration_ms: int = 4000) -> Dict[str, Any]:

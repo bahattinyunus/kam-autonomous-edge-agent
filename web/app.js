@@ -3727,3 +3727,694 @@ async function runBenchmarkSuite() {
     if (btn) { btn.disabled = false; btn.textContent = "Benchmark"; }
   }
 }
+
+/* ============================================================================
+   KAM v5.0 — SOVEREIGN LOCAL AGENT ARMY COMMAND CENTER
+   ============================================================================ */
+const ARMY_ROLE_DEFS = [
+  { key: "commander", name: "Başbuğ", title: "Planlayıcı & Komutan" },
+  { key: "scout", name: "Gözcü", title: "Web & Tarayıcı" },
+  { key: "coder", name: "Demirci", title: "Yazılım & CodeAct" },
+  { key: "operator", name: "Operatör", title: "Masaüstü & OS" },
+  { key: "analyst", name: "Bilge", title: "Analiz & Rapor" },
+  { key: "verifier", name: "Denetçi", title: "Kalite & Doğrulama" }
+];
+
+let _armyActive = false;
+let _armyRunId = null;
+let _armyEventSource = null;
+let _armyAutoScreenTimer = null;
+let _armyHardware = null;
+let _armySoldierState = {};
+
+function toggleArmyWorkspace() {
+  _armyActive = !_armyActive;
+  const ws = document.getElementById("army-workspace");
+  const chatVp = document.querySelector(".chat-viewport");
+  const inputIsland = document.querySelector(".input-island-wrapper");
+  const btn = document.getElementById("btn-army-mode");
+  if (ws) ws.style.display = _armyActive ? "block" : "none";
+  if (chatVp) chatVp.style.display = _armyActive ? "none" : "";
+  if (inputIsland) inputIsland.style.display = _armyActive ? "none" : "";
+  if (btn) btn.classList.toggle("active", _armyActive);
+  if (_armyActive) {
+    renderArmySquadGrid();
+    loadArmyHardware();
+    loadArmyRuns();
+  } else if (_armyAutoScreenTimer) {
+    clearInterval(_armyAutoScreenTimer);
+    _armyAutoScreenTimer = null;
+    const autoBtn = document.getElementById("btn-army-autoscreen");
+    if (autoBtn) autoBtn.textContent = "Oto (3s)";
+  }
+}
+
+function setArmyPreset(text) {
+  const input = document.getElementById("army-goal-input");
+  if (input) {
+    input.value = text;
+    input.focus();
+  }
+}
+
+function switchArmyTab(tabName, btnEl) {
+  document.querySelectorAll(".army-tab").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".army-tab-pane").forEach(p => p.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  const pane = document.getElementById(`army-pane-${tabName}`);
+  if (pane) pane.classList.add("active");
+  if (tabName === "history") loadArmyRuns();
+  if (tabName === "schedule") loadArmySchedules();
+  if (tabName === "browser") armyBrowserAction("status");
+}
+
+function renderArmySquadGrid() {
+  const grid = document.getElementById("army-squad-grid");
+  if (!grid) return;
+  const roleModels = (_armyHardware && _armyHardware.role_models) || {};
+  grid.innerHTML = "";
+  ARMY_ROLE_DEFS.forEach(r => {
+    const st = _armySoldierState[r.key] || { status: "idle", task: "Beklemede", steps: 0 };
+    const card = document.createElement("div");
+    card.className = `army-soldier-card ${st.status || "idle"}`;
+    const top = document.createElement("div");
+    top.className = "army-soldier-top";
+    const nm = document.createElement("span");
+    nm.className = "army-soldier-name";
+    nm.textContent = r.name;
+    const state = document.createElement("span");
+    state.className = "army-soldier-state";
+    state.textContent = (st.status || "idle").toUpperCase();
+    top.appendChild(nm);
+    top.appendChild(state);
+
+    const roleEl = document.createElement("div");
+    roleEl.className = "army-soldier-role";
+    roleEl.textContent = r.title;
+
+    const modelEl = document.createElement("div");
+    modelEl.className = "army-soldier-model";
+    modelEl.textContent = st.model || roleModels[r.key] || "offline_deterministic";
+
+    const taskEl = document.createElement("div");
+    taskEl.className = "army-soldier-task";
+    taskEl.textContent = st.steps ? `${st.steps} adım · ${st.task || ""}` : (st.task || "Hazır");
+
+    card.appendChild(top);
+    card.appendChild(roleEl);
+    card.appendChild(modelEl);
+    card.appendChild(taskEl);
+    grid.appendChild(card);
+  });
+}
+
+async function loadArmyHardware() {
+  const pill = document.getElementById("army-hw-pill");
+  if (!pill) return;
+  try {
+    const res = await fetch("/api/army/hardware");
+    if (!res.ok) return;
+    const hw = await res.json();
+    _armyHardware = hw;
+    const gpuTxt = hw.gpu_name && hw.gpu_name !== "N/A"
+      ? `${hw.gpu_name} (${hw.vram_gb} GB VRAM)`
+      : "CPU Modu";
+    pill.textContent = `${hw.cpu_logical_cores || "?"}T · ${hw.ram_total_gb || "?"} GB RAM · ${gpuTxt} · heavy=${hw.max_concurrent_heavy_llm}/nano=${hw.max_concurrent_nano_llm}`;
+    renderArmySquadGrid();
+  } catch (_) {}
+}
+
+function renderArmyDag(runOrPlan) {
+  const container = document.getElementById("army-dag-list");
+  const prog = document.getElementById("army-progress-label");
+  const strat = document.getElementById("army-strategy-label");
+  if (!container) return;
+  const waves = Array.isArray(runOrPlan.waves) ? runOrPlan.waves : [];
+  const tasks = Array.isArray(runOrPlan.tasks) ? runOrPlan.tasks : [];
+  const doneCnt = tasks.filter(t => t.status === "completed" || t.status === "recovered").length;
+  if (prog) prog.textContent = `${doneCnt} / ${tasks.length} görev`;
+  if (strat) strat.textContent = runOrPlan.planner_mode || "hazır";
+
+  if (!waves.length && !tasks.length) {
+    container.innerHTML = `<div class="drawer-empty">Görev grafiği boş.</div>`;
+    return;
+  }
+  container.innerHTML = "";
+  const effectiveWaves = waves.length ? waves : [tasks];
+  effectiveWaves.forEach((wave, wi) => {
+    const wh = document.createElement("div");
+    wh.className = "army-wave-header";
+    wh.textContent = `Dalga ${wi + 1} (${wave.length} paralel görev)`;
+    container.appendChild(wh);
+
+    wave.forEach(t => {
+      const row = document.createElement("div");
+      row.className = "army-task-row";
+      const top = document.createElement("div");
+      top.className = "army-task-row-top";
+      const title = document.createElement("span");
+      title.className = "army-task-title";
+      title.textContent = t.title || t.id;
+      const meta = document.createElement("span");
+      meta.className = "army-task-meta";
+      meta.textContent = `${t.role_name || t.role} · ${(t.status || "pending").toUpperCase()}${t.duration_ms ? ` · ${t.duration_ms}ms` : ""}`;
+      top.appendChild(title);
+      top.appendChild(meta);
+      row.appendChild(top);
+      const sub = document.createElement("div");
+      sub.className = "army-task-preview";
+      sub.textContent = (t.output || t.objective || "").slice(0, 220);
+      row.appendChild(sub);
+      container.appendChild(row);
+    });
+  });
+}
+
+function renderArmyBlackboard(bb) {
+  const factsEl = document.getElementById("army-bb-facts");
+  const artsEl = document.getElementById("army-bb-artifacts");
+  if (factsEl) {
+    factsEl.innerHTML = "";
+    const facts = (bb && bb.facts) || {};
+    const keys = Object.keys(facts);
+    if (!keys.length) {
+      factsEl.innerHTML = `<div class="drawer-empty">Henüz paylaşılan bulgu yok.</div>`;
+    } else {
+      keys.forEach(k => {
+        const f = facts[k];
+        const item = document.createElement("div");
+        item.className = "army-feed-item";
+        const b = document.createElement("strong");
+        b.textContent = `[${f.author || "system"}] ${k}: `;
+        item.appendChild(b);
+        item.appendChild(document.createTextNode(String(f.value || "").slice(0, 280)));
+        factsEl.appendChild(item);
+      });
+    }
+  }
+  if (artsEl) {
+    artsEl.innerHTML = "";
+    const arts = (bb && Array.isArray(bb.artifacts)) ? bb.artifacts : [];
+    if (!arts.length) {
+      artsEl.innerHTML = `<div class="drawer-empty">Henüz üretilen çıktı yok.</div>`;
+    } else {
+      arts.forEach(a => {
+        const item = document.createElement("div");
+        item.className = "army-feed-item";
+        const row = document.createElement("div");
+        row.className = "army-task-row-top";
+        const name = document.createElement("strong");
+        name.textContent = `${a.name} (${a.kind})`;
+        const meta = document.createElement("span");
+        meta.className = "army-task-meta";
+        meta.textContent = `${a.size_bytes || 0} B · ${a.producer || ""}`;
+        row.appendChild(name);
+        row.appendChild(meta);
+        item.appendChild(row);
+        const p = document.createElement("div");
+        p.className = "army-task-meta";
+        p.textContent = a.path || "";
+        item.appendChild(p);
+        artsEl.appendChild(item);
+      });
+    }
+  }
+}
+
+function appendArmyFeedEvent(ev) {
+  const feed = document.getElementById("army-feed-list");
+  if (!feed) return;
+  if (feed.querySelector(".drawer-empty")) feed.innerHTML = "";
+  const item = document.createElement("div");
+  item.className = "army-feed-item";
+  const t = ev.type || "event";
+  const d = ev.data || {};
+  const badge = document.createElement("span");
+  badge.className = "army-ev-badge";
+  if (t.includes("thought")) badge.classList.add("thought");
+  else if (t.includes("tool")) badge.classList.add("tool");
+  else if (t.includes("completed") || t.includes("created")) badge.classList.add("ok");
+  else if (t.includes("failed") || t.includes("aborted")) badge.classList.add("err");
+  badge.textContent = t;
+  item.appendChild(badge);
+  let msg = `[${ev.timestamp || ""}] `;
+  if (d.role) msg += `${d.role}: `;
+  if (t === "agent_tool_call") msg += `${d.tool}(${JSON.stringify(d.arguments || {}).slice(0, 120)})`;
+  else if (t === "agent_tool_result") msg += `${d.tool} -> ${d.status} ${String(d.preview || "").slice(0, 120)}`;
+  else if (t === "agent_thought") msg += String(d.thought || "").slice(0, 220);
+  else if (t === "artifact_created") msg += `Çıktı üretildi: ${(d.artifact || {}).name || ""}`;
+  else if (t === "blackboard_update") msg += `Bulgu: ${(d.fact || {}).key || ""}`;
+  else if (t === "user_steer") msg += `Yönlendirme: ${(d.directive || {}).text || ""}`;
+  else msg += d.preview || d.title || d.mission_title || d.reason || d.status || "";
+  item.appendChild(document.createTextNode(msg));
+  feed.prepend(item);
+  while (feed.children.length > 150) feed.removeChild(feed.lastChild);
+
+  if (d.role) {
+    const cur = _armySoldierState[d.role] || { status: "idle", task: "", steps: 0 };
+    if (t === "agent_started") { cur.status = "running"; cur.task = d.title || d.task_id || ""; cur.model = d.model || cur.model; }
+    else if (t === "agent_tool_call") { cur.steps = (cur.steps || 0) + 1; }
+    else if (t === "agent_completed") { cur.status = "completed"; }
+    else if (t === "agent_failed") { cur.status = "failed"; }
+    _armySoldierState[d.role] = cur;
+    renderArmySquadGrid();
+  }
+}
+
+async function planArmyMission() {
+  const input = document.getElementById("army-goal-input");
+  const goal = (input ? input.value : "").trim();
+  if (!goal) {
+    showToast("Önce bir görev hedefi yazın.", "error");
+    return;
+  }
+  const useLlm = Boolean((document.getElementById("army-use-llm") || {}).checked);
+  const autonomy = (document.getElementById("army-autonomy-select") || {}).value || "full_sovereign";
+  const btn = document.getElementById("btn-army-plan");
+  if (btn) { btn.disabled = true; btn.textContent = "Planlanıyor..."; }
+  try {
+    const res = await fetch("/api/army/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, use_llm: useLlm, autonomy_mode: autonomy })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    renderArmyDag(data);
+    showToast(`Görev planı hazır: ${data.total_tasks || 0} görev, ${data.total_waves || 0} dalga`, "success");
+  } catch (err) {
+    showToast(`Planlama hatası: ${err.message || "hata"}`, "error");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Planla"; }
+  }
+}
+
+async function launchArmyMission() {
+  const input = document.getElementById("army-goal-input");
+  const goal = (input ? input.value : "").trim();
+  if (!goal) {
+    showToast("Önce bir görev hedefi yazın.", "error");
+    return;
+  }
+  const useLlm = Boolean((document.getElementById("army-use-llm") || {}).checked);
+  const dryRun = Boolean((document.getElementById("army-dry-run") || {}).checked);
+  const autonomy = (document.getElementById("army-autonomy-select") || {}).value || "full_sovereign";
+  const btn = document.getElementById("btn-army-launch");
+  if (btn) { btn.disabled = true; btn.textContent = "Başlatılıyor..."; }
+  _armySoldierState = {};
+  renderArmySquadGrid();
+  const feed = document.getElementById("army-feed-list");
+  if (feed) feed.innerHTML = "";
+  try {
+    const res = await fetch("/api/army/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, use_llm: useLlm, dry_run: dryRun, autonomy_mode: autonomy, async_run: true })
+    });
+    const run = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(run.error || `HTTP ${res.status}`);
+    _armyRunId = run.run_id;
+    renderArmyDag(run);
+    const liveBar = document.getElementById("army-live-controls");
+    const runPill = document.getElementById("army-active-run-pill");
+    const dot = document.getElementById("army-header-dot");
+    if (liveBar) liveBar.style.display = "flex";
+    if (runPill) runPill.textContent = `${run.run_id} · ${(run.status || "running").toUpperCase()}`;
+    if (dot) dot.classList.add("running");
+    switchArmyTab("feed", document.querySelector('#army-workspace .army-tab[onclick*="feed"]'));
+    connectArmyStream(run.run_id);
+    showToast(`Ajan Ordusu başlatıldı: ${run.run_id}`, "success");
+  } catch (err) {
+    showToast(`Başlatma hatası: ${err.message || "hata"}`, "error");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Orduyu Başlat"; }
+  }
+}
+
+function connectArmyStream(runId) {
+  if (_armyEventSource) {
+    try { _armyEventSource.close(); } catch (_) {}
+    _armyEventSource = null;
+  }
+  const es = new EventSource(`/api/army/runs/${encodeURIComponent(runId)}/stream`);
+  _armyEventSource = es;
+  es.onmessage = async evt => {
+    let ev = null;
+    try { ev = JSON.parse(evt.data); } catch (_) { return; }
+    if (!ev) return;
+    if (ev.type === "stream_end" || ev.type === "mission_completed" || ev.type === "mission_aborted") {
+      if (ev.type !== "stream_end") appendArmyFeedEvent(ev);
+      const dot = document.getElementById("army-header-dot");
+      if (dot) dot.classList.remove("running");
+      if (ev.type === "stream_end") {
+        es.close();
+        if (_armyEventSource === es) _armyEventSource = null;
+      }
+      await refreshArmyRun(runId);
+      loadArmyRuns();
+      return;
+    }
+    appendArmyFeedEvent(ev);
+  };
+  es.onerror = () => {
+    try { es.close(); } catch (_) {}
+    if (_armyEventSource === es) _armyEventSource = null;
+  };
+}
+
+async function refreshArmyRun(runId) {
+  try {
+    const res = await fetch(`/api/army/runs/${encodeURIComponent(runId)}`);
+    if (!res.ok) return;
+    const run = await res.json();
+    _armyRunId = run.run_id;
+    renderArmyDag(run);
+    renderArmyBlackboard(run.blackboard || {});
+    const repEl = document.getElementById("army-report-pre");
+    if (repEl && run.final_report) repEl.textContent = run.final_report;
+    const runPill = document.getElementById("army-active-run-pill");
+    if (runPill) runPill.textContent = `${run.run_id} · ${(run.status || "").toUpperCase()}`;
+    const liveBar = document.getElementById("army-live-controls");
+    if (liveBar) liveBar.style.display = "flex";
+  } catch (_) {}
+}
+
+async function controlArmyRun(action) {
+  if (!_armyRunId) return;
+  try {
+    const res = await fetch(`/api/army/runs/${encodeURIComponent(_armyRunId)}/control`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    showToast(`Komut uygulandı: ${action}`, "success");
+    const runPill = document.getElementById("army-active-run-pill");
+    if (runPill) runPill.textContent = `${_armyRunId} · ${(data.status || action).toUpperCase()}`;
+  } catch (err) {
+    showToast(`Kontrol hatası: ${err.message || "hata"}`, "error");
+  }
+}
+
+async function steerArmyRun() {
+  if (!_armyRunId) return;
+  const input = document.getElementById("army-steer-input");
+  const instruction = (input ? input.value : "").trim();
+  if (!instruction) return;
+  try {
+    const res = await fetch(`/api/army/runs/${encodeURIComponent(_armyRunId)}/steer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instruction })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (input) input.value = "";
+    showToast("Canlı yönlendirme orduya iletildi.", "success");
+  } catch (err) {
+    showToast(`Yönlendirme hatası: ${err.message || "hata"}`, "error");
+  }
+}
+
+async function loadArmyRuns() {
+  const list = document.getElementById("army-history-list");
+  if (!list) return;
+  try {
+    const res = await fetch("/api/army/runs?limit=20");
+    if (!res.ok) return;
+    const data = await res.json();
+    const runs = Array.isArray(data.runs) ? data.runs : [];
+    list.innerHTML = "";
+    if (!runs.length) {
+      list.innerHTML = `<div class="drawer-empty">Henüz kayıtlı çalıştırma yok.</div>`;
+      return;
+    }
+    runs.forEach(r => {
+      const card = document.createElement("div");
+      card.className = "army-feed-item";
+      card.style.cursor = "pointer";
+      const top = document.createElement("div");
+      top.className = "army-task-row-top";
+      const title = document.createElement("strong");
+      title.textContent = (r.mission_title || r.goal || r.run_id).slice(0, 60);
+      const status = document.createElement("span");
+      status.className = "army-task-meta";
+      status.textContent = `${(r.status || "").toUpperCase()} · ${r.completed_tasks || 0}/${r.total_tasks || 0}`;
+      top.appendChild(title);
+      top.appendChild(status);
+      card.appendChild(top);
+      const meta = document.createElement("div");
+      meta.className = "army-task-meta";
+      meta.textContent = `${r.run_id} · ${r.created_at || ""} · ${r.duration_ms || 0} ms`;
+      card.appendChild(meta);
+      card.onclick = () => refreshArmyRun(r.run_id);
+      list.appendChild(card);
+    });
+  } catch (_) {}
+}
+
+async function captureLiveScreen() {
+  const img = document.getElementById("army-live-screen-img");
+  const placeholder = document.getElementById("army-screen-placeholder");
+  const meta = document.getElementById("army-screen-meta");
+  try {
+    const res = await fetch("/api/computer/screenshot?max_width=1280");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.status !== "success") throw new Error(data.error || `HTTP ${res.status}`);
+    if (img && data.base64) {
+      img.src = `data:image/png;base64,${data.base64}`;
+      img.style.display = "block";
+      if (placeholder) placeholder.style.display = "none";
+    }
+    if (meta) {
+      meta.textContent = `${data.width}x${data.height} · ${data.active_window || "Masaüstü"} · (${(data.cursor_xy || [0,0]).join(", ")})`;
+    }
+  } catch (err) {
+    if (meta) meta.textContent = `Ekran hatası: ${err.message || "hata"}`;
+  }
+}
+
+function toggleAutoScreen() {
+  const btn = document.getElementById("btn-army-autoscreen");
+  if (_armyAutoScreenTimer) {
+    clearInterval(_armyAutoScreenTimer);
+    _armyAutoScreenTimer = null;
+    if (btn) btn.textContent = "Oto (3s)";
+    return;
+  }
+  captureLiveScreen();
+  _armyAutoScreenTimer = setInterval(captureLiveScreen, 3000);
+  if (btn) btn.textContent = "Oto Durdur";
+}
+
+async function inspectLiveUiaTree() {
+  const container = document.getElementById("army-uia-list");
+  if (!container) return;
+  container.innerHTML = `<span class="army-uia-chip">UIA taranıyor...</span>`;
+  try {
+    const res = await fetch("/api/computer/uia", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "inspect_tree", max_elements: 36 })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const els = Array.isArray(data.elements) ? data.elements : [];
+    container.innerHTML = "";
+    if (!els.length) {
+      container.innerHTML = `<span class="army-uia-chip">Aktif pencerede UIA elemanı bulunamadı</span>`;
+      return;
+    }
+    els.forEach(el => {
+      const chip = document.createElement("span");
+      chip.className = "army-uia-chip";
+      chip.textContent = `[${el.control_type}] ${(el.name || el.automation_id || "").slice(0, 28)} (${(el.center || [0,0]).join(",")})`;
+      container.appendChild(chip);
+    });
+  } catch (err) {
+    container.innerHTML = `<span class="army-uia-chip">UIA hatası: ${err.message || "hata"}</span>`;
+  }
+}
+
+function copyArmyReport() {
+  const repEl = document.getElementById("army-report-pre");
+  if (!repEl) return;
+  navigator.clipboard.writeText(repEl.textContent || "").then(() => {
+    showToast("Komuta raporu panoya kopyalandı.", "success");
+  }).catch(() => {});
+}
+
+async function armyBrowserAction(action, extra = {}) {
+  const meta = document.getElementById("army-browser-meta");
+  try {
+    const res = await fetch("/api/computer/browser", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...extra })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.status === "error") throw new Error(data.error || `HTTP ${res.status}`);
+    if (meta) {
+      if (data.active === false) {
+        meta.textContent = "Tarayıcı kapalı (Chrome/Edge otomatik seçilir)";
+      } else {
+        meta.textContent = `${data.browser_channel || "browser"} · ${data.title || data.url || action} (${data.url || ""})`;
+      }
+    }
+    return data;
+  } catch (err) {
+    if (meta) meta.textContent = `Tarayıcı hatası: ${err.message || "hata"}`;
+    showToast(`Tarayıcı hatası: ${err.message || "hata"}`, "error");
+    return null;
+  }
+}
+
+async function armyBrowserOpen() {
+  const urlEl = document.getElementById("army-browser-url");
+  const visEl = document.getElementById("army-browser-visible");
+  const url = (urlEl ? urlEl.value : "").trim();
+  if (!url) return;
+  const headless = !(visEl && visEl.checked);
+  const data = await armyBrowserAction("open", { url, headless });
+  if (data) {
+    showToast(`Sayfa açıldı: ${data.title || data.url}`, "success");
+    armyBrowserScreenshot();
+  }
+}
+
+async function armyBrowserExtractDom() {
+  const list = document.getElementById("army-browser-dom-list");
+  if (!list) return;
+  list.innerHTML = `<span class="army-uia-chip">DOM taranıyor...</span>`;
+  const data = await armyBrowserAction("extract_dom", { max_elements: 40 });
+  list.innerHTML = "";
+  if (!data || !Array.isArray(data.elements) || !data.elements.length) {
+    list.innerHTML = `<span class="army-uia-chip">Tıklanabilir eleman bulunamadı</span>`;
+    return;
+  }
+  data.elements.forEach(el => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "army-dom-chip";
+    chip.textContent = `[${el.index}] <${el.tag}> ${(el.text || el.placeholder || el.href || "").slice(0, 26)}`;
+    chip.onclick = async () => {
+      const idxEl = document.getElementById("army-browser-idx");
+      if (idxEl) idxEl.value = String(el.index);
+      const clickRes = await armyBrowserAction("click", { index: el.index });
+      if (clickRes) {
+        showToast(`Eleman [${el.index}] tıklandı.`, "success");
+        armyBrowserScreenshot();
+      }
+    };
+    list.appendChild(chip);
+  });
+}
+
+async function armyBrowserScreenshot() {
+  const img = document.getElementById("army-browser-img");
+  const ph = document.getElementById("army-browser-placeholder");
+  const data = await armyBrowserAction("screenshot", { return_base64: true });
+  if (data && data.base64 && img) {
+    img.src = `data:image/png;base64,${data.base64}`;
+    img.style.display = "block";
+    if (ph) ph.style.display = "none";
+  }
+}
+
+async function armyBrowserType() {
+  const idxEl = document.getElementById("army-browser-idx");
+  const txtEl = document.getElementById("army-browser-type-text");
+  const idx = parseInt((idxEl ? idxEl.value : "").trim(), 10);
+  const text = txtEl ? txtEl.value : "";
+  if (!Number.isFinite(idx) || idx < 1 || !text) {
+    showToast("Geçerli DOM eleman numarası ve metin girin.", "error");
+    return;
+  }
+  const data = await armyBrowserAction("type", { index: idx, text, clear: true, press_enter: false });
+  if (data) {
+    showToast(`Eleman [${idx}] alanına yazıldı.`, "success");
+    armyBrowserScreenshot();
+  }
+}
+
+async function armyScheduleAdd() {
+  const customGoal = (document.getElementById("army-sched-goal") || {}).value || "";
+  const mainGoal = (document.getElementById("army-goal-input") || {}).value || "";
+  const goal = (customGoal || mainGoal).trim();
+  if (!goal) {
+    showToast("Zamanlanacak ordu görevi hedefini yazın.", "error");
+    return;
+  }
+  const mode = (document.getElementById("army-sched-mode") || {}).value || "once";
+  const sec = Math.max(5, parseInt((document.getElementById("army-sched-sec") || {}).value || "300", 10) || 300);
+  const useLlm = Boolean((document.getElementById("army-use-llm") || {}).checked);
+  const dryRun = Boolean((document.getElementById("army-dry-run") || {}).checked);
+  const body = {
+    title: `Ordu: ${goal.slice(0, 60)}`,
+    action_type: "army",
+    message: goal,
+    payload: { goal, use_llm: useLlm, dry_run: dryRun }
+  };
+  if (mode === "interval") body.interval_sec = sec;
+  else body.delay_sec = sec;
+  try {
+    const res = await fetch("/api/schedules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    showToast("Ajan Ordusu görevi zamanlandı.", "success");
+    loadArmySchedules();
+  } catch (err) {
+    showToast(`Zamanlama hatası: ${err.message || "hata"}`, "error");
+  }
+}
+
+async function loadArmySchedules() {
+  const list = document.getElementById("army-sched-list");
+  if (!list) return;
+  try {
+    const res = await fetch("/api/schedules");
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = Array.isArray(data.schedules) ? data.schedules : [];
+    list.innerHTML = "";
+    if (!items.length) {
+      list.innerHTML = `<div class="drawer-empty">Kayıtlı zamanlanmış görev yok.</div>`;
+      return;
+    }
+    items.forEach(s => {
+      const card = document.createElement("div");
+      card.className = "army-feed-item";
+      const top = document.createElement("div");
+      top.className = "army-task-row-top";
+      const title = document.createElement("strong");
+      title.textContent = `[${(s.action_type || "").toUpperCase()}] ${s.title || s.id}`;
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "mini-copy-btn army-btn-danger";
+      delBtn.textContent = "Sil";
+      delBtn.onclick = () => deleteArmySchedule(s.id);
+      top.appendChild(title);
+      top.appendChild(delBtn);
+      card.appendChild(top);
+      const meta = document.createElement("div");
+      meta.className = "army-task-meta";
+      meta.textContent = `${s.status || ""} · ${s.interval_sec ? `her ${s.interval_sec}s` : `gecikme ${s.delay_sec || 0}s`} · sonraki: ${s.next_run_at || "-"}`;
+      card.appendChild(meta);
+      list.appendChild(card);
+    });
+  } catch (_) {}
+}
+
+async function deleteArmySchedule(taskId) {
+  try {
+    const res = await fetch(`/api/schedules/${encodeURIComponent(taskId)}`, { method: "DELETE" });
+    if (!res.ok) return;
+    showToast("Zamanlanmış görev silindi.", "success");
+    loadArmySchedules();
+  } catch (_) {}
+}

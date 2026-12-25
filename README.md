@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://huggingface.co/bahattinyunus"><img src="https://img.shields.io/badge/Hugging_Face-8_Sovereign_Models-FFD21E?style=flat-square&logo=huggingface&logoColor=black" alt="Hugging Face Fleet" /></a>
-  <img src="https://img.shields.io/badge/Release-v4.2_Sovereign_OS-0EA5E9?style=flat-square" alt="Release v4.2" />
+  <img src="https://img.shields.io/badge/Release-v5.0_Agent_Army_OS-0EA5E9?style=flat-square" alt="Release v5.0" />
   <img src="https://img.shields.io/badge/Open--Data_Corpus-1%2C651_Records-8B5CF6?style=flat-square" alt="Open-Data Corpus 1,651 Records" />
   <img src="https://img.shields.io/badge/Runtime-Air--Gapped_%7C_100%25_Local-0B0F19?style=flat-square" alt="Air-Gapped" />
   <img src="https://img.shields.io/badge/Core-C%2B%2B20_JIT_%C2%B7_eBPF_%3C12%CE%BCs-38BDF8?style=flat-square" alt="C++20 JIT and eBPF" />
@@ -287,20 +287,32 @@ Hem Web arayüzündeki **Sistem** çekmecesinden hem de PyQt6 Masaüstü kokpiti
 git clone https://github.com/bahattinyunus/kam.git
 cd kam
 
-# 1. Quiet Power Web Komuta Merkezi (http://127.0.0.1:8080)
+# 1. Quiet Power Web Komuta Merkezi & Ajan Ordusu (http://127.0.0.1:8080)
 python web_ui.py
 
 # 2. Yerel PyQt6 Masaüstü Uygulaması
 python desktop_ui.py
 
-# 3. Açık Veri Korpusu (1,651 Kayıt), Benchmark & CLI
+# 3. KAM v5.0 Yerel Ajan Ordusu (Donanım Profili, DAG Planlama & Canlı İcra)
+python cli.py --army-hardware
+python cli.py --army-plan "Sistemi analiz et, web araştırması yap ve özet rapor üret"
+python cli.py --army "Bilgisayar donanımını ve kod tabanını denetleyip rapor üret"
+
+# 4. Açık Veri Korpusu (1,651 Kayıt), Benchmark & CLI
 python scripts/fetch_open_datasets.py --verify --benchmark
 python cli.py --corpus-stats
 python cli.py --corpus-search "Karl Friston active inference"
 
-# 4. Tam Test Doğrulaması (107/107 OK)
+# 5. Tam Test Doğrulaması
 python -m unittest discover -s tests -v
 ```
+
+### KAM v5.0 — Yerel Ajan Ordusu (Manus-Sınıfı Çoklu Ajan İşletim Sistemi)
+KAM v5.0, yerel donanım zarfına göre otomatik ölçeklenen **6 uzman ajanlı bir ordu** ve tam bilgisayar kontrol katmanı ekler:
+- **6 Uzman Birlik (`python/kam/agent_army.py`):** `Başbuğ` (Planlayıcı/Komutan), `Gözcü` (Web/Playwright), `Demirci` (Kod/CodeAct), `Operatör` (Masaüstü/UIA/OS), `Bilge` (Analiz/Rapor) ve `Denetçi` (Doğrulama/Öz-Onarım).
+- **Donanım-Duyarlı VRAM Zamanlayıcı (`ModelSlotManager`):** RTX 5060 (8 GB VRAM) + 64 GB RAM profilinde 7B–8B ağır modelleri `heavy=1` kuyruğuyla korur, 1.5B nano modelleri `nano=2` paralel çalıştırır ve 85°C üzeri termal baskıda otomatik nano modellere iner.
+- **Tam Bilgisayar Kontrolü (`python/kam/computer_control.py`):** Thread-safe Playwright tarayıcı kontrolcüsü (Chrome/Edge otomatik algılama), Windows UI Automation (`UIAutomationClient`) semantik tıklama/yazma, `PIL.ImageGrab` hızlı canlı ekran yakalama ve CBF kalkanlı arka plan süreç yöneticisi.
+- **REST & SSE API:** `/api/army/hardware`, `/api/army/plan`, `/api/army/run`, `/api/army/runs`, `/api/army/runs/<id>/stream`, `/api/army/runs/<id>/control`, `/api/army/runs/<id>/steer`, `/api/computer/screenshot`, `/api/computer/uia`, `/api/computer/browser`, `/api/computer/processes`.
 
 ### Derin Dokümantasyon
 - [Mimari Spesifikasyon](docs/ARCHITECTURE.md)

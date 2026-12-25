@@ -177,6 +177,7 @@ class KamSystemDoctor:
         plugin_manager: Any = None,
         mission_planner: Any = None,
         corpus_intel: Any = None,
+        agent_army: Any = None,
         ollama_url: str = "http://127.0.0.1:11434",
         check_ollama: bool = True,
     ) -> Dict[str, Any]:
@@ -321,6 +322,35 @@ class KamSystemDoctor:
                 "weight": 10,
                 "detail": f"{c_docs} BM25 belge ({dom_desc}) · {c_frames} İHA telemetri karesi.",
             })
+
+        # 7d. v5.0 Yerel Ajan Ordusu & Bilgisayar Hâkimiyeti Hazırlığı
+        if agent_army is not None:
+            try:
+                from .agent_army import HardwareArmyProfiler
+                from .computer_control import LocalBrowserController
+
+                hw = HardwareArmyProfiler.probe(check_ollama=False)
+                cands = LocalBrowserController.detect_browser_candidates()
+                runs_cnt = len(agent_army.list_runs(limit=100)) if hasattr(agent_army, "list_runs") else 0
+                checks.append({
+                    "id": "sovereign_v50_agent_army",
+                    "name": "Ajan Ordusu & Bilgisayar Kontrolü (v5.0)",
+                    "status": "ok",
+                    "weight": 10,
+                    "detail": (
+                        f"{hw.get('cpu_logical_cores')}T CPU · {hw.get('ram_total_gb')} GB RAM · "
+                        f"VRAM {hw.get('vram_gb')} GB (heavy={hw.get('max_concurrent_heavy_llm')}, nano={hw.get('max_concurrent_nano_llm')}) · "
+                        f"{len(cands)} tarayıcı adayı · {runs_cnt} ordu kaydı."
+                    ),
+                })
+            except Exception as exc:
+                checks.append({
+                    "id": "sovereign_v50_agent_army",
+                    "name": "Ajan Ordusu & Bilgisayar Kontrolü (v5.0)",
+                    "status": "warn",
+                    "weight": 10,
+                    "detail": f"Denetim uyarısı: {exc}",
+                })
 
         # 8. Yerel Ollama LLM Sunucusu (Opsiyonel — Air-Gapped modda uyarı olarak raporlanır)
         if check_ollama:

@@ -50,6 +50,11 @@
         <kbd>Ctrl K</kbd>
       </button>
 
+      <button type="button" id="btn-army-mode" class="ghost-btn army-toggle-btn" onclick="toggleArmyWorkspace()" title="KAM v5.0 Yerel Ajan Ordusu (Manus Modu)">
+        <span class="army-pulse-dot" id="army-header-dot"></span>
+        <span>Ajan Ordusu</span>
+      </button>
+
       <button type="button" class="ghost-btn" onclick="toggleTelemetryDrawer()" title="Telemetri, Kriz Simülatörü ve C++20 JIT">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
@@ -100,6 +105,199 @@
       <div class="chat-stream" id="chat-history"></div>
     </div>
   </main>
+
+  <!-- KAM v5.0 MANUS-SINIFI AJAN ORDUSU KOMUTA MERKEZİ -->
+  <section id="army-workspace" class="army-workspace" style="display: none;" aria-label="KAM Ajan Ordusu">
+    <div class="army-container">
+      <!-- Komuta Çubuğu -->
+      <div class="army-command-card">
+        <div class="army-cmd-top">
+          <div class="army-title-group">
+            <h2 class="army-heading">Ajan Ordusu <span class="army-badge-v5">v5.0</span></h2>
+            <p class="army-sub">6 uzman yerel ajan · paralel DAG dalgaları · Playwright, UIA &amp; CodeAct tam bilgisayar kontrolü</p>
+          </div>
+          <div class="army-hw-pill" id="army-hw-pill" title="Donanım-duyarlı VRAM/RAM planlayıcı">
+            Donanım yükleniyor...
+          </div>
+        </div>
+
+        <textarea
+          id="army-goal-input"
+          class="army-goal-input"
+          rows="2"
+          placeholder="Orduya verilecek yüksek seviyeli görevi yazın... (Örn: Bilgisayardaki projeyi analiz et, web araştırması yap, HTML rapor üret ve doğrula)"></textarea>
+
+        <div class="army-presets">
+          <button type="button" class="army-preset-chip" onclick="setArmyPreset('İnternette ve yerel korpusta güncel otonom ajan mimarilerini araştır ve kapsamlı Markdown raporu üret.')">Web Araştırma &amp; Rapor</button>
+          <button type="button" class="army-preset-chip" onclick="setArmyPreset('Kod tabanını analiz et, mimari özet çıkar ve üretilen raporun bütünlüğünü doğrula.')">Kod Tabanı Denetimi</button>
+          <button type="button" class="army-preset-chip" onclick="setArmyPreset('Bilgisayar donanımını, açık masaüstü pencerelerini ve çalışan süreçleri denetleyip özet rapor oluştur.')">Bilgisayar &amp; Masaüstü</button>
+          <button type="button" class="army-preset-chip" onclick="setArmyPreset('Sistem telemetrisini toplayan canlı HTML dashboard gösterge paneli üret ve doğrula.')">Canlı Web App İnşa Et</button>
+        </div>
+
+        <div class="army-cmd-controls">
+          <div class="army-opts">
+            <select id="army-autonomy-select" class="army-select" title="Otonomi Modu" aria-label="Otonomi Modu">
+              <option value="full_sovereign">Tam Yetkili (CBF Kalkanlı)</option>
+              <option value="supervised">Denetimli Mod</option>
+              <option value="safe_readonly">Salt Okunur (Güvenli)</option>
+            </select>
+            <label class="army-check">
+              <input type="checkbox" id="army-use-llm" checked>
+              <span>Yerel LLM</span>
+            </label>
+            <label class="army-check">
+              <input type="checkbox" id="army-dry-run">
+              <span>Dry-Run</span>
+            </label>
+          </div>
+          <div class="army-action-btns">
+            <button type="button" id="btn-army-plan" class="btn-ghost army-btn" onclick="planArmyMission()">Planla</button>
+            <button type="button" id="btn-army-launch" class="btn-primary army-btn" onclick="launchArmyMission()">Orduyu Başlat</button>
+          </div>
+        </div>
+
+        <div class="army-live-controls" id="army-live-controls" style="display: none;">
+          <span class="army-run-pill" id="army-active-run-pill">Beklemede</span>
+          <button type="button" class="mini-copy-btn" onclick="controlArmyRun('pause')">Duraklat</button>
+          <button type="button" class="mini-copy-btn" onclick="controlArmyRun('resume')">Devam</button>
+          <button type="button" class="mini-copy-btn army-btn-danger" onclick="controlArmyRun('abort')">İptal</button>
+          <input type="text" id="army-steer-input" class="army-steer-input" placeholder="Çalışan orduya canlı yönlendirme yaz...">
+          <button type="button" class="mini-copy-btn" onclick="steerArmyRun()">Yönlendir</button>
+        </div>
+      </div>
+
+      <!-- 2 Sütunlu Manus Komuta Alanı -->
+      <div class="army-grid">
+        <!-- Sol Sütun: 6 Uzman Ajan + DAG Dalga Zaman Çizelgesi -->
+        <div class="army-col">
+          <div class="army-panel">
+            <div class="army-panel-head">
+              <h3>Uzman Birlikler (6 Ajan)</h3>
+              <span class="army-panel-meta" id="army-strategy-label">Hazır</span>
+            </div>
+            <div class="army-squad-grid" id="army-squad-grid"></div>
+          </div>
+
+          <div class="army-panel">
+            <div class="army-panel-head">
+              <h3>Görev Grafiği (DAG Dalgaları)</h3>
+              <span class="army-panel-meta" id="army-progress-label">0 / 0 görev</span>
+            </div>
+            <div class="army-dag-list" id="army-dag-list">
+              <div class="drawer-empty">Görev planlamak için yukarıdan hedef girip &ldquo;Planla&rdquo; veya &ldquo;Orduyu Başlat&rdquo;a tıklayın.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sağ Sütun: KAM'ın Bilgisayarı (Canlı Ekran, Akış, Kara Tahta, Rapor, Geçmiş) -->
+        <div class="army-col">
+          <div class="army-panel army-computer-panel">
+            <div class="army-tabs">
+              <button type="button" class="army-tab active" onclick="switchArmyTab('screen', this)">Canlı Ekran</button>
+              <button type="button" class="army-tab" onclick="switchArmyTab('browser', this)">Canlı Tarayıcı</button>
+              <button type="button" class="army-tab" onclick="switchArmyTab('feed', this)">Canlı Akış</button>
+              <button type="button" class="army-tab" onclick="switchArmyTab('blackboard', this)">Kara Tahta</button>
+              <button type="button" class="army-tab" onclick="switchArmyTab('schedule', this)">Zamanlayıcı</button>
+              <button type="button" class="army-tab" onclick="switchArmyTab('report', this)">Nihai Rapor</button>
+              <button type="button" class="army-tab" onclick="switchArmyTab('history', this)">Geçmiş</button>
+            </div>
+
+            <!-- Sekme: Canlı Ekran & UIA -->
+            <div class="army-tab-pane active" id="army-pane-screen">
+              <div class="army-screen-toolbar">
+                <span class="army-screen-meta" id="army-screen-meta">Ekran henüz yakalanmadı</span>
+                <div class="army-screen-actions">
+                  <button type="button" class="mini-copy-btn" onclick="captureLiveScreen()">Ekranı Yakala</button>
+                  <button type="button" id="btn-army-autoscreen" class="mini-copy-btn" onclick="toggleAutoScreen()">Oto (3s)</button>
+                  <button type="button" class="mini-copy-btn" onclick="inspectLiveUiaTree()">UIA Tara</button>
+                </div>
+              </div>
+              <div class="army-screen-frame">
+                <img id="army-live-screen-img" alt="KAM Canlı Bilgisayar Ekranı" style="display: none;">
+                <div id="army-screen-placeholder" class="drawer-empty">Masaüstünü canlı görmek için &ldquo;Ekranı Yakala&rdquo;ya tıklayın.</div>
+              </div>
+              <div class="army-uia-list" id="army-uia-list"></div>
+            </div>
+
+            <!-- Sekme: Canlı Playwright Tarayıcı Kontrolü -->
+            <div class="army-tab-pane" id="army-pane-browser">
+              <div class="army-browser-bar">
+                <input type="text" id="army-browser-url" class="army-steer-input" placeholder="https://..." value="https://example.com" aria-label="Tarayıcı URL">
+                <label class="army-check">
+                  <input type="checkbox" id="army-browser-visible">
+                  <span>Görünür</span>
+                </label>
+                <button type="button" class="mini-copy-btn" onclick="armyBrowserOpen()">Aç</button>
+                <button type="button" class="mini-copy-btn" onclick="armyBrowserExtractDom()">DOM Tara</button>
+                <button type="button" class="mini-copy-btn" onclick="armyBrowserScreenshot()">Görüntü Al</button>
+                <button type="button" class="mini-copy-btn" onclick="armyBrowserAction('back')">Geri</button>
+                <button type="button" class="mini-copy-btn army-btn-danger" onclick="armyBrowserAction('close')">Kapat</button>
+              </div>
+              <div class="army-screen-meta" id="army-browser-meta">Tarayıcı kapalı (Chrome/Edge otomatik seçilir)</div>
+              <div class="army-screen-frame" style="min-height: 210px;">
+                <img id="army-browser-img" alt="KAM Playwright Tarayıcı Ekranı" style="display: none;">
+                <div id="army-browser-placeholder" class="drawer-empty">Bir adres girip &ldquo;Aç&rdquo;a tıklayın veya &ldquo;Görüntü Al&rdquo; kullanın.</div>
+              </div>
+              <div class="army-browser-bar">
+                <input type="number" id="army-browser-idx" class="drawer-inline-num" placeholder="No" min="1" title="DOM Eleman No" aria-label="DOM Eleman No" style="width:68px;">
+                <input type="text" id="army-browser-type-text" class="army-steer-input" placeholder="Seçili DOM elemanına yazılacak metin..." aria-label="Tarayıcıya yazılacak metin">
+                <button type="button" class="mini-copy-btn" onclick="armyBrowserType()">Yaz</button>
+              </div>
+              <div class="army-uia-list" id="army-browser-dom-list"></div>
+            </div>
+
+            <!-- Sekme: Canlı SSE Akışı -->
+            <div class="army-tab-pane" id="army-pane-feed">
+              <div class="army-feed-list" id="army-feed-list">
+                <div class="drawer-empty">Görev başladığında ajan düşünceleri, araç çağrıları ve doğrulama olayları burada canlı akar.</div>
+              </div>
+            </div>
+
+            <!-- Sekme: Kara Tahta & Üretilen Çıktılar -->
+            <div class="army-tab-pane" id="army-pane-blackboard">
+              <div class="army-subhead">Paylaşılan Bulgular (Facts)</div>
+              <div class="army-bb-list" id="army-bb-facts"></div>
+              <div class="army-subhead" style="margin-top: 12px;">Üretilen Çıktılar (Artifacts)</div>
+              <div class="army-bb-list" id="army-bb-artifacts"></div>
+            </div>
+
+            <!-- Sekme: Zamanlanmış Ordu Görevleri -->
+            <div class="army-tab-pane" id="army-pane-schedule">
+              <div class="army-browser-bar">
+                <input type="text" id="army-sched-goal" class="army-steer-input" placeholder="Zamanlanacak ordu görevi (boşsa üstteki hedef kullanılır)..." aria-label="Zamanlanacak ordu görevi">
+                <select id="army-sched-mode" class="army-select" aria-label="Zamanlama modu">
+                  <option value="once">Tek Seferlik</option>
+                  <option value="interval">Periyodik</option>
+                </select>
+                <input type="number" id="army-sched-sec" class="drawer-inline-num" value="300" min="5" max="86400" title="Saniye" aria-label="Saniye" style="width:76px;">
+                <button type="button" class="mini-copy-btn" onclick="armyScheduleAdd()">Ordu Görevi Planla</button>
+              </div>
+              <div class="army-screen-meta">Kayıtlı Zamanlanmış Görevler</div>
+              <div class="army-bb-list" id="army-sched-list"></div>
+            </div>
+
+            <!-- Sekme: Nihai Rapor -->
+            <div class="army-tab-pane" id="army-pane-report">
+              <div class="army-screen-toolbar">
+                <span class="army-screen-meta">Komuta Raporu</span>
+                <button type="button" class="mini-copy-btn" onclick="copyArmyReport()">Kopyala</button>
+              </div>
+              <pre class="army-report-pre" id="army-report-pre">Henüz tamamlanmış bir rapor yok.</pre>
+            </div>
+
+            <!-- Sekme: Geçmiş -->
+            <div class="army-tab-pane" id="army-pane-history">
+              <div class="army-screen-toolbar">
+                <span class="army-screen-meta">Kayıtlı Ordu Çalıştırmaları</span>
+                <button type="button" class="mini-copy-btn" onclick="loadArmyRuns()">Yenile</button>
+              </div>
+              <div class="army-bb-list" id="army-history-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- SADE YÜZEN KOMUT ÇUBUĞU (Floating Minimalist Input Bar) -->
   <div class="input-island-wrapper">

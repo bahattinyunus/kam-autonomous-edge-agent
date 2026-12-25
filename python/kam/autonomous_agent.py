@@ -28,6 +28,7 @@ from .checkpoint_vault import KamCheckpointVault
 from .mission_planner import KamMissionPlanner
 from .data_harvester import KamOpenDataHarvester
 from .corpus_search import KamCorpusIntelligence
+from .computer_control import Win32UIAutomation, LocalBrowserController, BackgroundProcessManager
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
 _MISSING = object()
@@ -668,6 +669,18 @@ class HostBridgeAPI:
             {"action": action, "sources": sources or []},
         )
 
+    def browser(self, action: str = "status", **kwargs: Any) -> Dict[str, Any]:
+        return self._agent.execute_tool("browser_control", {"action": action, **kwargs})
+
+    def uia(self, action: str = "inspect_tree", **kwargs: Any) -> Dict[str, Any]:
+        return self._agent.execute_tool("ui_automation", {"action": action, **kwargs})
+
+    def bg_process(self, action: str = "list", **kwargs: Any) -> Dict[str, Any]:
+        return self._agent.execute_tool("background_process", {"action": action, **kwargs})
+
+    def army(self, action: str = "status", **kwargs: Any) -> Dict[str, Any]:
+        return self._agent.execute_tool("launch_agent_army", {"action": action, **kwargs})
+
     def file_ops(self, action: str, source: str, destination: str = "") -> Dict[str, Any]:
         return self._agent.execute_tool(
             "file_power_ops", {"action": action, "source": source, "destination": destination}
@@ -815,6 +828,9 @@ class KamAutonomousAgent:
         corpus_dir = os.path.join(self.workspace_root, "data", "corpus")
         self.data_harvester = KamOpenDataHarvester(corpus_dir=corpus_dir)
         self.corpus_intel = KamCorpusIntelligence(corpus_dir=corpus_dir)
+        self.browser = LocalBrowserController(default_headless=True)
+        self.bg_processes = BackgroundProcessManager()
+        self._agent_army = None
         self.host_bridge = HostBridgeAPI(self)
         # Durum-Korumalı (Stateful) CodeAct Python Oturum Belleği (Tam Yetkili)
         self.codeact_globals: Dict[str, Any] = {
@@ -839,6 +855,13 @@ class KamAutonomousAgent:
             "DOCUMENTS": self.documents_dir,
             "DOWNLOADS": os.path.join(os.path.expanduser("~"), "Downloads"),
         }
+
+    def get_agent_army(self, ollama_url: str = "http://127.0.0.1:11434"):
+        if self._agent_army is None:
+            from .agent_army import KamAgentArmy
+
+            self._agent_army = KamAgentArmy(agent=self, ollama_url=ollama_url)
+        return self._agent_army
 
     def _load_episodic_memory(self) -> List[Dict[str, Any]]:
         if os.path.isfile(self.memory_path):
@@ -971,6 +994,16 @@ class KamAutonomousAgent:
             elif wf == "network_security_scan":
                 return self.execute_tool("network_probe", {"action": "status"})
             return self.execute_tool("get_real_system_telemetry", {})
+        elif action_type == "army":
+            goal = str(payload.get("goal") or payload.get("message") or title).strip()
+            if not goal:
+                return {"status": "error", "error": "Zamanlanmış Ajan Ordusu hedefi boş."}
+            return self.get_agent_army().start_mission(
+                goal=goal,
+                use_llm=bool(payload.get("use_llm", True)),
+                dry_run=bool(payload.get("dry_run", False)),
+                async_run=False,
+            )
         return {"status": "error", "error": f"Bilinmeyen zamanlayıcı eylem türü: {action_type}"}
 
     # ------------------------------------------------------------------
@@ -1182,6 +1215,26 @@ class KamAutonomousAgent:
                 "parameters": {"action": "status|verify|telemetry|benchmark|harvest", "sources": "Kaynak listesi"},
             },
             {
+                "name": "browser_control",
+                "description": "Playwright tabanlı yerel Chrome/Edge/Chromium tarayıcı otomasyonu (open, extract_dom, click, type, press, scroll, get_text, evaluate, screenshot, tabs, new_tab, switch_tab, back, forward, status, close).",
+                "parameters": {"action": "status|open|extract_dom|click|type|press|scroll|get_text|evaluate|screenshot|tabs|new_tab|switch_tab|back|forward|close", "url": "URL", "index": "DOM eleman no", "selector": "CSS selector", "text": "Metin"},
+            },
+            {
+                "name": "ui_automation",
+                "description": "Windows UI Automation (UIA) semantik denetim ağacı tarama, isimle tıklama/yazma ve hızlı yerel ekran yakalama.",
+                "parameters": {"action": "inspect_tree|click_element|type_element|capture_screen", "window_title": "Pencere başlığı", "element_name": "Eleman adı", "text": "Yazılacak metin"},
+            },
+            {
+                "name": "background_process",
+                "description": "Uzun süreli arka plan kabuk süreçlerini (dev server, watcher, build) CBF güvenlik kalkanıyla başlatır, log okur ve durdurur.",
+                "parameters": {"action": "start|list|read_output|stop|stop_all", "command": "Komut", "name": "İsim", "proc_id": "Süreç ID", "tail_lines": 80},
+            },
+            {
+                "name": "launch_agent_army",
+                "description": "KAM v5.0 6-rollü yerel Ajan Ordusunu (Başbuğ, Gözcü, Demirci, Operatör, Bilge, Denetçi) donanım-duyarlı paralel dalgalarla planlar, çalıştırır veya canlı yönetir.",
+                "parameters": {"action": "run|plan|status|list|hardware|pause|resume|abort|steer", "goal": "Hedef", "run_id": "Run ID", "instruction": "Canlı yönlendirme", "dry_run": False, "async_run": False},
+            },
+            {
                 "name": "kam_defense_tool",
                 "description": "KAM'ın 18 yerleşik siber-fiziksel savunma, Aktif Çıkarım (EFE), C++20 JIT, Lyapunov CLF, CBF, EW Radar, TRN, FSO Lazer ve HJI Füze Kaçınma aracını çalıştırır.",
                 "parameters": {"tool_name": "MCP araç adı", "arguments": "Araç argüman sözlüğü"},
@@ -1227,6 +1280,13 @@ class KamAutonomousAgent:
             "host.smart_search": "smart_workspace_search",
             "host.clipboard": "clipboard_manager",
             "host.notify": "system_notification",
+            "host.browser": "browser_control",
+            "host.uia": "ui_automation",
+            "host.bg_process": "background_process",
+            "host.army": "launch_agent_army",
+            "browser": "browser_control",
+            "uia": "ui_automation",
+            "army": "launch_agent_army",
             "python": "execute_python_code",
         }
         if raw_name in ("host.windows", "windows"):
@@ -1390,6 +1450,97 @@ class KamAutonomousAgent:
                 res = self._tool_voice_tts(args)
             elif name == "build_interactive_webapp":
                 res = self._tool_build_interactive_webapp(args)
+            elif name == "browser_control":
+                b_action = str(args.get("action", "status")).strip().lower()
+                b_params = {k: v for k, v in args.items() if k != "action"}
+                res = self.browser.execute(b_action, b_params)
+            elif name == "ui_automation":
+                u_action = str(args.get("action", "inspect_tree")).strip().lower()
+                if u_action == "capture_screen":
+                    res = Win32UIAutomation.capture_screen(
+                        output_path=args.get("output_path") or args.get("path") or None,
+                        active_window_only=bool(args.get("active_window_only", False)),
+                        max_width=int(args.get("max_width", 1280) or 1280),
+                        return_base64=bool(args.get("return_base64", False)),
+                    )
+                elif u_action == "click_element":
+                    res = Win32UIAutomation.click_ui_element(
+                        element_name=str(args.get("element_name", "")),
+                        window_title=str(args.get("window_title", "")),
+                        control_type=str(args.get("control_type", "")),
+                        double_click=bool(args.get("double_click", False)),
+                        right_click=bool(args.get("right_click", False)),
+                    )
+                elif u_action == "type_element":
+                    res = Win32UIAutomation.type_into_ui_element(
+                        element_name=str(args.get("element_name", "")),
+                        text=str(args.get("text", "")),
+                        window_title=str(args.get("window_title", "")),
+                        press_enter=bool(args.get("press_enter", False)),
+                    )
+                else:
+                    res = Win32UIAutomation.inspect_ui_tree(
+                        window_title=str(args.get("window_title", "")),
+                        max_elements=int(args.get("max_elements", 60) or 60),
+                    )
+            elif name == "background_process":
+                p_action = str(args.get("action", "list")).strip().lower()
+                if p_action == "start":
+                    res = self.bg_processes.start(
+                        command=str(args.get("command", "")),
+                        cwd=self._resolve_path(str(args.get("cwd", ""))) if args.get("cwd") else self.workspace_root,
+                        name=str(args.get("name", "")),
+                        shell_builder=_ps_build_command if sys.platform == "win32" else None,
+                    )
+                elif p_action == "read_output":
+                    res = self.bg_processes.read_output(
+                        proc_id=str(args.get("proc_id", "")),
+                        tail_lines=int(args.get("tail_lines", 80) or 80),
+                    )
+                elif p_action == "stop":
+                    res = self.bg_processes.stop(proc_id=str(args.get("proc_id", "")))
+                elif p_action == "stop_all":
+                    res = self.bg_processes.stop_all()
+                else:
+                    procs = self.bg_processes.list_processes()
+                    res = {"status": "success", "count": len(procs), "processes": procs}
+            elif name == "launch_agent_army":
+                from .agent_army import HardwareArmyProfiler
+
+                a_action = str(args.get("action", "plan")).strip().lower()
+                army = self.get_agent_army()
+                if a_action == "hardware":
+                    res = HardwareArmyProfiler.probe(ollama_url=army.ollama_url, check_ollama=not bool(args.get("skip_ollama", False)))
+                elif a_action == "list":
+                    runs = army.list_runs(limit=int(args.get("limit", 25) or 25))
+                    res = {"status": "success", "count": len(runs), "runs": runs}
+                elif a_action == "status":
+                    r = army.get_run(str(args.get("run_id", "")))
+                    res = r if r is not None else {"status": "error", "error": "Run not found."}
+                elif a_action == "pause":
+                    res = army.pause_run(str(args.get("run_id", "")))
+                elif a_action == "resume":
+                    res = army.resume_run(str(args.get("run_id", "")))
+                elif a_action == "abort":
+                    res = army.abort_run(str(args.get("run_id", "")))
+                elif a_action == "steer":
+                    res = army.steer_run(str(args.get("run_id", "")), str(args.get("instruction", "")))
+                elif a_action == "run":
+                    res = army.start_mission(
+                        goal=str(args.get("goal", "")),
+                        autonomy_mode=str(args.get("autonomy_mode", "full_sovereign")),
+                        max_workers=args.get("max_workers"),
+                        dry_run=bool(args.get("dry_run", False)),
+                        use_llm=bool(args.get("use_llm", False)),
+                        async_run=bool(args.get("async_run", False)),
+                    )
+                else:
+                    res = army.plan_mission(
+                        goal=str(args.get("goal", "")),
+                        autonomy_mode=str(args.get("autonomy_mode", "full_sovereign")),
+                        max_workers=args.get("max_workers"),
+                        use_llm=bool(args.get("use_llm", False)),
+                    )
             elif name == "kam_defense_tool":
                 sub_name = args.get("tool_name", "read_telemetry")
                 sub_args = args.get("arguments", {})
@@ -2749,6 +2900,8 @@ class KamAutonomousAgent:
                     payload.setdefault("command", message)
                 elif action_type == "workflow":
                     payload.setdefault("workflow", message)
+                elif action_type == "army":
+                    payload.setdefault("goal", message)
                 else:
                     payload.setdefault("message", message)
             try:
@@ -2795,7 +2948,9 @@ class KamAutonomousAgent:
         if not (real_out == real_uploads or real_out.startswith(real_uploads + os.sep)):
             return {"status": "error", "error": "Geçersiz ekran görüntüsü dosya adı."}
 
-        shot_res = self._tool_desktop_window_manager({"action": "screenshot", "value": out_path})
+        shot_res = Win32UIAutomation.capture_screen(output_path=out_path)
+        if shot_res.get("status") != "success" or not os.path.isfile(out_path):
+            shot_res = self._tool_desktop_window_manager({"action": "screenshot", "value": out_path})
         if shot_res.get("status") != "success" or not os.path.isfile(out_path):
             return {
                 "status": "error",

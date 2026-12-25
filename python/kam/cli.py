@@ -245,8 +245,66 @@ def main():
         action="store_true",
         help="KAM v4.2 nicel benchmark paketini (telemetri F1, BM25 hız, Liquid-MoE, güvenlik kalkanı) çalıştır"
     )
+    parser.add_argument(
+        "--army",
+        type=str,
+        default=None,
+        help="KAM v5.0 6-rollü yerel Ajan Ordusunu belirtilen hedefle canlı çalıştır"
+    )
+    parser.add_argument(
+        "--army-plan",
+        type=str,
+        default=None,
+        help="KAM v5.0 Ajan Ordusu için paralel DAG dalga planını JSON olarak üret"
+    )
+    parser.add_argument(
+        "--army-dry-run",
+        action="store_true",
+        help="--army komutunu gerçek yan etki olmadan (dry-run) çalıştır"
+    )
+    parser.add_argument(
+        "--army-hardware",
+        action="store_true",
+        help="Yerel CPU/RAM/GPU VRAM/sıcaklık ve Ollama filo paralellik profilini JSON yazdır"
+    )
+    parser.add_argument(
+        "--army-runs",
+        action="store_true",
+        help="Kayıtlı KAM v5.0 Ajan Ordusu çalıştırma geçmişini listele"
+    )
 
     args = parser.parse_args()
+
+    if args.army_hardware:
+        from .agent_army import HardwareArmyProfiler
+        print(json.dumps(HardwareArmyProfiler.probe(), indent=2, ensure_ascii=False))
+        return
+
+    if args.army_runs:
+        agent = KamAutonomousAgent()
+        army = agent.get_agent_army()
+        print(json.dumps({"runs": army.list_runs(limit=25)}, indent=2, ensure_ascii=False))
+        return
+
+    if args.army_plan:
+        agent = KamAutonomousAgent()
+        army = agent.get_agent_army()
+        plan = army.plan_mission(goal=args.army_plan, use_llm=False)
+        plan.pop("hardware_full", None)
+        print(json.dumps(plan, indent=2, ensure_ascii=False))
+        return
+
+    if args.army:
+        agent = KamAutonomousAgent()
+        army = agent.get_agent_army()
+        run_res = army.start_mission(
+            goal=args.army,
+            dry_run=bool(args.army_dry_run),
+            use_llm=True,
+            async_run=False,
+        )
+        print(run_res.get("final_report") or json.dumps(run_res, indent=2, ensure_ascii=False))
+        return
 
     if args.doctor:
         audit = KamAuditEngine()

@@ -1994,3 +1994,511 @@ body {
 .audit-action { flex: 1; color: #e2e8f0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .audit-meta { color: #64748b; font-size: 10.5px; }
 .empty-subtle { font-size: 11.5px; color: #64748b; padding: 4px 0; }
+
+/* ============================================================================
+   KAM v5.0 — MANUS-CLASS LOCAL AGENT ARMY COMMAND CENTER
+   ============================================================================ */
+.army-toggle-btn {
+  border-color: rgba(56, 189, 248, 0.28);
+  color: #e0f2fe;
+}
+.army-toggle-btn.active {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #38bdf8;
+}
+.army-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38bdf8;
+  display: inline-block;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+}
+.army-pulse-dot.running {
+  background: #10b981;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.9);
+  animation: pulseDot 1.2s infinite ease-in-out;
+}
+@keyframes pulseDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.55; }
+}
+
+.army-workspace {
+  position: relative;
+  z-index: 2;
+  padding: 76px 20px 32px;
+  min-height: 100vh;
+  overflow-y: auto;
+}
+.army-container {
+  max-width: 1380px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.army-command-card,
+.army-panel {
+  background: rgba(12, 16, 26, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+  padding: 16px;
+  backdrop-filter: blur(12px);
+}
+.army-cmd-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.army-heading {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f1f5f9;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.army-badge-v5 {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.army-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+.army-hw-pill {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  padding: 5px 11px;
+}
+.army-goal-input {
+  width: 100%;
+  background: rgba(7, 9, 14, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+}
+.army-goal-input:focus {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+.army-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+.army-preset-chip {
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.75);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+.army-preset-chip:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #f8fafc;
+}
+.army-cmd-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.army-opts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.army-select {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.army-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+.army-action-btns {
+  display: flex;
+  gap: 8px;
+}
+.army-btn {
+  padding: 7px 14px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+.army-live-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+.army-run-pill {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: #38bdf8;
+  background: rgba(14, 165, 233, 0.12);
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.army-steer-input {
+  flex: 1;
+  min-width: 180px;
+  background: rgba(7, 9, 14, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 7px;
+  padding: 5px 10px;
+  color: #f1f5f9;
+  font-size: 12px;
+}
+.army-btn-danger {
+  border-color: rgba(244, 63, 94, 0.45) !important;
+  color: #fda4af !important;
+}
+
+.army-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 16px;
+}
+.army-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.army-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.army-panel-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #e2e8f0;
+  text-transform: uppercase;
+}
+.army-panel-meta {
+  font-size: 11px;
+  color: #94a3b8;
+  font-family: "JetBrains Mono", monospace;
+}
+
+.army-squad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.army-soldier-card {
+  background: rgba(7, 10, 18, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.army-soldier-card.running {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.18);
+}
+.army-soldier-card.completed {
+  border-color: rgba(56, 189, 248, 0.4);
+}
+.army-soldier-card.failed {
+  border-color: rgba(244, 63, 94, 0.5);
+}
+.army-soldier-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.army-soldier-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+.army-soldier-state {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  color: #94a3b8;
+}
+.army-soldier-role {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+.army-soldier-model {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  color: #38bdf8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.army-soldier-task {
+  font-size: 11px;
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.army-dag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 410px;
+  overflow-y: auto;
+}
+.army-wave-header {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  color: #38bdf8;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 2px 2px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+}
+.army-task-row {
+  background: rgba(7, 10, 18, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 9px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.army-task-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.army-task-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+.army-task-meta {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+.army-task-preview {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.army-computer-panel {
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+}
+.army-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.army-tab {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+.army-tab.active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
+}
+.army-tab-pane {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.army-tab-pane.active {
+  display: flex;
+}
+.army-screen-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.army-screen-meta {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.army-screen-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.army-screen-frame {
+  background: #05070c;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px;
+}
+.army-screen-frame img {
+  max-width: 100%;
+  max-height: 410px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.army-uia-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.army-uia-chip {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+.army-feed-list,
+.army-bb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+.army-feed-item {
+  background: rgba(7, 10, 18, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.11);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+.army-ev-badge {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-right: 6px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+.army-ev-badge.thought { background: rgba(167, 139, 250, 0.2); color: #c4b5fd; }
+.army-ev-badge.tool { background: rgba(251, 191, 36, 0.18); color: #fcd34d; }
+.army-ev-badge.ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+.army-ev-badge.err { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+.army-subhead {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  font-weight: 600;
+}
+.army-report-pre {
+  flex: 1;
+  background: rgba(5, 7, 12, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 9px;
+  padding: 12px;
+  color: #e2e8f0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 440px;
+  overflow-y: auto;
+  margin: 0;
+}
+
+@media (max-width: 980px) {
+  .army-grid {
+    grid-template-columns: 1fr;
+  }
+  .army-squad-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.army-browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.army-dom-chip {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: #e0f2fe;
+  cursor: pointer;
+}
+.army-dom-chip:hover {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(14, 165, 233, 0.22);
+}

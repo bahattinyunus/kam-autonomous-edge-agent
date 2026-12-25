@@ -42,8 +42,11 @@ from .covert_fso_comm import FsoLinkParameters, CovertFsoLaserTransceiver
 from .radiation_ecc_scrubber import RadiationHardenedMemoryScrubber
 from .differential_game_evasion import MissileEngagementState, DifferentialGameMissileEvasion
 from .autonomous_agent import Win32ComputerUseController
+from .computer_control import Win32UIAutomation
+from .agent_army import HardwareArmyProfiler
 from .workflow_engine import KamWorkflowEngine
 from .audit_engine import KamAuditEngine, KamSystemDoctor
+import queue as _queue
 
 
 MAX_POST_BODY_BYTES = 10 * 1024 * 1024  # 10 MB safety limit
@@ -83,7 +86,7 @@ _DEFAULT_UPLOADS_DIR = os.path.join(_DATA_DIR, "uploads")
 _DEFAULT_MEMORY_FILE = os.path.join(_DATA_DIR, "kam_episodic_memory.json")
 _DEFAULT_SCHEDULES_FILE = os.path.join(_DATA_DIR, "kam_schedules.json")
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_VALID_SCHEDULE_ACTIONS = {"notification", "workflow", "command"}
+_VALID_SCHEDULE_ACTIONS = {"notification", "workflow", "command", "army"}
 _WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
     *(f"COM{i}" for i in range(1, 10)),
@@ -1046,6 +1049,7 @@ class KamWebHandler(SimpleHTTPRequestHandler):
                 plugin_manager=getattr(agent, "plugin_manager", None),
                 mission_planner=getattr(agent, "mission_planner", None),
                 corpus_intel=getattr(agent, "corpus_intel", None),
+                agent_army=agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434")) if agent is not None and hasattr(agent, "get_agent_army") else None,
                 ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"),
                 check_ollama=not skip_ollama,
             )
@@ -1159,6 +1163,152 @@ class KamWebHandler(SimpleHTTPRequestHandler):
             except (ValueError, TypeError):
                 limit = 15
             self._send_json(intel.lookup_cve(query=q, ransomware_only=rw, limit=limit))
+            return
+
+        # ── KAM v5.0 Agent Army & Computer-Use GET Endpoints ─────────────
+        elif route == "/api/army/hardware":
+            qs = parse_qs(urlsplit(self.path).query)
+            skip_ollama = qs.get("skip_ollama", ["0"])[0] in ("1", "true", "yes")
+            ollama_url = getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434")
+            self._send_json(HardwareArmyProfiler.probe(ollama_url=ollama_url, check_ollama=not skip_ollama))
+            return
+
+        elif route == "/api/army/runs":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            try:
+                limit = int(qs.get("limit", ["25"])[0])
+            except (ValueError, TypeError):
+                limit = 25
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            runs = army.list_runs(limit=limit)
+            self._send_json({"total": len(runs), "runs": runs})
+            return
+
+        elif route.startswith("/api/army/runs/") and route.endswith("/stream"):
+            run_id = route[len("/api/army/runs/"):-len("/stream")].strip("/")
+            if not _SESSION_ID_RE.match(run_id):
+                self._send_json({"error": "Invalid run id"}, status=400)
+                return
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            replay, sub_q = army.subscribe(run_id)
+            if replay is None or sub_q is None:
+                self._send_json({"error": f"Run not found: {run_id}"}, status=404)
+                return
+
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache, no-transform")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
+                self.close_connection = True
+                self.end_headers()
+            except (*CLIENT_DISCONNECT_ERRORS, OSError):
+                army.unsubscribe(run_id, sub_q)
+                return
+
+            try:
+                terminal_seen = False
+                for ev in replay:
+                    payload_s = json.dumps(ev, ensure_ascii=False)
+                    self.wfile.write(f"data: {payload_s}\n\n".encode("utf-8"))
+                    if ev.get("type") in ("mission_completed", "mission_aborted"):
+                        terminal_seen = True
+                self.wfile.flush()
+
+                run_now = army.get_run(run_id)
+                if terminal_seen or (run_now is not None and run_now.get("status") not in ("running", "paused")):
+                    self.wfile.write(b'data: {"type": "stream_end"}\n\n')
+                    self.wfile.flush()
+                    return
+
+                deadline = time.monotonic() + 300.0
+                while time.monotonic() < deadline:
+                    try:
+                        ev = sub_q.get(timeout=10.0)
+                        payload_s = json.dumps(ev, ensure_ascii=False)
+                        self.wfile.write(f"data: {payload_s}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                        if ev.get("type") in ("mission_completed", "mission_aborted"):
+                            self.wfile.write(b'data: {"type": "stream_end"}\n\n')
+                            self.wfile.flush()
+                            break
+                    except _queue.Empty:
+                        cur = army.get_run(run_id)
+                        if cur is None or cur.get("status") not in ("running", "paused"):
+                            self.wfile.write(b'data: {"type": "stream_end"}\n\n')
+                            self.wfile.flush()
+                            break
+                        self.wfile.write(b": heartbeat\n\n")
+                        self.wfile.flush()
+            except (*CLIENT_DISCONNECT_ERRORS, OSError):
+                pass
+            finally:
+                army.unsubscribe(run_id, sub_q)
+            return
+
+        elif route.startswith("/api/army/runs/"):
+            run_id = route[len("/api/army/runs/"):].strip("/")
+            if not _SESSION_ID_RE.match(run_id):
+                self._send_json({"error": "Invalid run id"}, status=400)
+                return
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            run_data = army.get_run(run_id)
+            if run_data is None:
+                self._send_json({"error": f"Run not found: {run_id}"}, status=404)
+                return
+            self._send_json(run_data)
+            return
+
+        elif route == "/api/computer/screenshot":
+            qs = parse_qs(urlsplit(self.path).query)
+            active_only = qs.get("active_only", ["0"])[0] in ("1", "true", "yes")
+            raw_mode = qs.get("raw", ["0"])[0] in ("1", "true", "yes")
+            try:
+                max_w = int(qs.get("max_width", ["1280"])[0])
+            except (ValueError, TypeError):
+                max_w = 1280
+            shot = Win32UIAutomation.capture_screen(
+                active_window_only=active_only,
+                max_width=max_w,
+                return_base64=not raw_mode,
+            )
+            if raw_mode and shot.get("status") == "success" and os.path.isfile(shot.get("path", "")):
+                try:
+                    with open(shot["path"], "rb") as fh:
+                        img_bytes = fh.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Length", str(len(img_bytes)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(img_bytes)
+                except (*CLIENT_DISCONNECT_ERRORS, OSError):
+                    pass
+                return
+            self._send_json(shot, status=200 if shot.get("status") == "success" else 500)
+            return
+
+        elif route == "/api/computer/processes":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            bgm = getattr(agent, "bg_processes", None)
+            if bgm is None:
+                self._send_json({"error": "Background process manager unavailable"}, status=503)
+                return
+            procs = bgm.list_processes()
+            self._send_json({"status": "success", "count": len(procs), "processes": procs})
             return
 
         super().do_GET()
@@ -1404,6 +1554,22 @@ class KamWebHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": "Checkpoint not found"}, status=404)
                 return
             self._send_json({"status": "ok", "deleted_id": cid})
+            return
+
+        if route.startswith("/api/army/runs/"):
+            run_id = route[len("/api/army/runs/"):].strip("/")
+            if not _SESSION_ID_RE.match(run_id):
+                self._send_json({"error": "Invalid run id"}, status=400)
+                return
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            if not army.delete_run(run_id):
+                self._send_json({"error": f"Run not found: {run_id}"}, status=404)
+                return
+            self._send_json({"status": "ok", "deleted_id": run_id})
             return
 
         self._send_json({"error": "Not Found"}, status=404)
@@ -1875,6 +2041,180 @@ class KamWebHandler(SimpleHTTPRequestHandler):
             )
             self._send_json(rep)
             return
+
+        # ── KAM v5.0 Agent Army & Computer-Use POST Endpoints ────────────
+        elif route == "/api/army/plan":
+            goal = str(body.get("goal", "")).strip()
+            if not goal:
+                self._send_json({"error": "'goal' must be a non-empty string"}, status=400)
+                return
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            plan = army.plan_mission(
+                goal=goal,
+                autonomy_mode=str(body.get("autonomy_mode", "full_sovereign")),
+                max_workers=body.get("max_workers"),
+                use_llm=bool(body.get("use_llm", True)),
+                custom_tasks=body.get("custom_tasks") if isinstance(body.get("custom_tasks"), list) else None,
+            )
+            plan.pop("hardware_full", None)
+            self._send_json(plan, status=200 if plan.get("status") == "planned" else 400)
+            return
+
+        elif route == "/api/army/run":
+            goal = str(body.get("goal", "")).strip()
+            if not goal:
+                self._send_json({"error": "'goal' must be a non-empty string"}, status=400)
+                return
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            run_data = army.start_mission(
+                goal=goal,
+                autonomy_mode=str(body.get("autonomy_mode", "full_sovereign")),
+                max_workers=body.get("max_workers"),
+                max_steps_per_agent=int(body.get("max_steps_per_agent", 6) or 6),
+                dry_run=bool(body.get("dry_run", False)),
+                use_llm=bool(body.get("use_llm", True)),
+                async_run=bool(body.get("async_run", True)),
+                custom_tasks=body.get("custom_tasks") if isinstance(body.get("custom_tasks"), list) else None,
+            )
+            self._get_audit_engine().record(
+                category="agent_army",
+                action="start_mission",
+                status=str(run_data.get("status", "running")),
+                details={"run_id": run_data.get("run_id"), "goal": goal[:120]},
+                source="web-api",
+            )
+            self._send_json(run_data, status=201 if run_data.get("run_id") else 400)
+            return
+
+        elif route.startswith("/api/army/runs/") and route.endswith("/control"):
+            run_id = route[len("/api/army/runs/"):-len("/control")].strip("/")
+            if not _SESSION_ID_RE.match(run_id):
+                self._send_json({"error": "Invalid run id"}, status=400)
+                return
+            action = str(body.get("action", "")).strip().lower()
+            if action not in ("pause", "resume", "abort"):
+                self._send_json({"error": "'action' must be one of pause, resume, abort"}, status=400)
+                return
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            if action == "pause":
+                res = army.pause_run(run_id)
+            elif action == "resume":
+                res = army.resume_run(run_id)
+            else:
+                res = army.abort_run(run_id)
+            self._send_json(res, status=200 if res.get("status") != "error" else 404)
+            return
+
+        elif route.startswith("/api/army/runs/") and route.endswith("/steer"):
+            run_id = route[len("/api/army/runs/"):-len("/steer")].strip("/")
+            if not _SESSION_ID_RE.match(run_id):
+                self._send_json({"error": "Invalid run id"}, status=400)
+                return
+            instruction = str(body.get("instruction", "")).strip()
+            if not instruction:
+                self._send_json({"error": "'instruction' must be a non-empty string"}, status=400)
+                return
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            if agent is None or not hasattr(agent, "get_agent_army"):
+                self._send_json({"error": "Agent army unavailable"}, status=503)
+                return
+            army = agent.get_agent_army(ollama_url=getattr(KamWebHandler.llm_client, "ollama_url", "http://127.0.0.1:11434"))
+            res = army.steer_run(run_id, instruction)
+            self._send_json(res, status=200 if res.get("status") != "error" else 404)
+            return
+
+        elif route == "/api/computer/uia":
+            action = str(body.get("action", "inspect_tree")).strip().lower()
+            if action == "capture_screen":
+                res = Win32UIAutomation.capture_screen(
+                    output_path=body.get("output_path") or None,
+                    active_window_only=bool(body.get("active_window_only", False)),
+                    max_width=int(body.get("max_width", 1280) or 1280),
+                    return_base64=bool(body.get("return_base64", True)),
+                )
+            elif action == "click_element":
+                res = Win32UIAutomation.click_ui_element(
+                    element_name=str(body.get("element_name", "")),
+                    window_title=str(body.get("window_title", "")),
+                    control_type=str(body.get("control_type", "")),
+                    double_click=bool(body.get("double_click", False)),
+                    right_click=bool(body.get("right_click", False)),
+                )
+            elif action == "type_element":
+                res = Win32UIAutomation.type_into_ui_element(
+                    element_name=str(body.get("element_name", "")),
+                    text=str(body.get("text", "")),
+                    window_title=str(body.get("window_title", "")),
+                    press_enter=bool(body.get("press_enter", False)),
+                )
+            elif action == "inspect_tree":
+                res = Win32UIAutomation.inspect_ui_tree(
+                    window_title=str(body.get("window_title", "")),
+                    max_elements=int(body.get("max_elements", 60) or 60),
+                )
+            else:
+                self._send_json({"error": f"Unknown UIA action: {action}"}, status=400)
+                return
+            self._send_json(res, status=200 if res.get("status") != "error" else 400)
+            return
+
+        elif route == "/api/computer/browser":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            browser = getattr(agent, "browser", None)
+            if browser is None:
+                self._send_json({"error": "Browser controller unavailable"}, status=503)
+                return
+            action = str(body.get("action", "status")).strip().lower()
+            params = {k: v for k, v in body.items() if k != "action"}
+            res = browser.execute(action, params)
+            self._send_json(res, status=200 if res.get("status") != "error" else 400)
+            return
+
+        elif route == "/api/computer/processes":
+            agent = getattr(KamWebHandler.llm_client, "agent", None)
+            bgm = getattr(agent, "bg_processes", None)
+            if bgm is None:
+                self._send_json({"error": "Background process manager unavailable"}, status=503)
+                return
+            action = str(body.get("action", "list")).strip().lower()
+            if action == "start":
+                res = bgm.start(
+                    command=str(body.get("command", "")),
+                    cwd=body.get("cwd") or None,
+                    name=str(body.get("name", "")),
+                )
+                self._send_json(res, status=201 if res.get("status") == "started" else 400)
+                return
+            elif action == "read_output":
+                res = bgm.read_output(
+                    proc_id=str(body.get("proc_id", "")),
+                    tail_lines=int(body.get("tail_lines", 80) or 80),
+                )
+                self._send_json(res, status=200 if res.get("status") == "success" else 404)
+                return
+            elif action == "stop":
+                res = bgm.stop(str(body.get("proc_id", "")))
+                self._send_json(res, status=200 if res.get("status") == "stopped" else 404)
+                return
+            elif action == "stop_all":
+                self._send_json(bgm.stop_all())
+                return
+            else:
+                procs = bgm.list_processes()
+                self._send_json({"status": "success", "count": len(procs), "processes": procs})
+                return
 
         elif route == "/api/personas":
             raw_persona = body.get("persona")

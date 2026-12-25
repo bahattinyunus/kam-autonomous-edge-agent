@@ -257,6 +257,28 @@ class McpServer:
                         },
                     },
                 },
+                {
+                    "name": "hardware_army_profile",
+                    "description": "Yerel CPU/RAM/GPU VRAM/sıcaklık ve Ollama filo profilini okuyarak Ajan Ordusu paralellik politikasını döndür.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "skip_ollama": {"type": "boolean"},
+                        },
+                    },
+                },
+                {
+                    "name": "plan_agent_army",
+                    "description": "Yüksek seviyeli hedefi 6-rollü KAM v5.0 Ajan Ordusu DAG dalga planına ayır.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "goal": {"type": "string"},
+                            "use_llm": {"type": "boolean"},
+                        },
+                        "required": ["goal"],
+                    },
+                },
             ]
         }
 
@@ -421,6 +443,16 @@ class McpServer:
                 query=str(args.get("query", "")).strip(),
                 ransomware_only=bool(args.get("ransomware_only", False)),
                 limit=int(args.get("limit", 15) or 15),
+            )
+        elif name == "hardware_army_profile":
+            from .agent_army import HardwareArmyProfiler
+            return HardwareArmyProfiler.probe(check_ollama=not bool(args.get("skip_ollama", False)))
+        elif name == "plan_agent_army":
+            from .agent_army import KamAgentArmy
+            army = KamAgentArmy()
+            return army.plan_mission(
+                goal=str(args.get("goal", "")).strip(),
+                use_llm=bool(args.get("use_llm", False)),
             )
         return {"error": f"Bilinmeyen araç: {name}"}
 
