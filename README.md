@@ -1,6 +1,3 @@
-> *“İnsan bu dünyaya ilim ve dua vasıtasıyla tekemmül etmek için gelmiştir.”*  
-> — **Bediüzzaman Said Nursî**
-
 <p align="center">
   <img src="assets/kam_readme_hero.jpg" alt="KAM — Sovereign Autonomous Cognitive OS" width="100%" />
 </p>
